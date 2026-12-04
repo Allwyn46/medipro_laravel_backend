@@ -3,7 +3,6 @@ import axios from "axios";
 import {
     AlertCircleIcon,
     IndianRupeeIcon,
-    LockIcon,
     PlusIcon,
     SearchIcon,
     SparklesIcon,
@@ -207,8 +206,10 @@ export function PatientDispenseForm({
         return () => clearTimeout(timer);
     }, [isLockedToPatient, patientQuery, fetchPatients]);
 
-    // Live FEFO preview whenever cart changes
+    // Live FEFO preview whenever cart changes (counter mode only)
     React.useEffect(() => {
+        if (isLockedToPatient) return;
+
         const validLines = cart
             .map((line) => ({
                 item_id: Number(line.item_id),
@@ -241,7 +242,7 @@ export function PatientDispenseForm({
         }, 200);
 
         return () => clearTimeout(timer);
-    }, [cart, previewEndpoint]);
+    }, [cart, isLockedToPatient, previewEndpoint]);
 
     const addCartLine = () => {
         const nextItem = items[0];
@@ -294,10 +295,13 @@ export function PatientDispenseForm({
         e.preventDefault();
 
         const isPatientMode = isLockedToPatient || mode === "patient_dispense";
+        // shortcut: doctor modal maps No. of Days directly into loose_units (packs = 0) without changing backend schema
         const payloadItems = cart
             .map((line) => ({
                 item_id: Number(line.item_id),
-                packs: Math.max(0, Number.parseInt(line.packs || "0", 10) || 0),
+                packs: isLockedToPatient
+                    ? 0
+                    : Math.max(0, Number.parseInt(line.packs || "0", 10) || 0),
                 loose_units: Math.max(
                     0,
                     Number.parseInt(line.loose_units || "0", 10) || 0,
@@ -337,7 +341,9 @@ export function PatientDispenseForm({
                 items: payloadItems,
             };
 
-            if (isLockedToPatient || mode === "patient_dispense") {
+            if (isLockedToPatient) {
+                payload.payment_status = "Pending";
+            } else if (mode === "patient_dispense") {
                 payload.payment_status = paymentStatus;
                 payload.payment_method = paymentMethod;
                 if (paymentStatus === "Partially Paid") {
@@ -384,7 +390,7 @@ export function PatientDispenseForm({
         <div
             className={`grid grid-cols-1 lg:grid-cols-3 ${compact ? "gap-4" : "gap-6"}`}
         >
-            <Card className="lg:col-span-2">
+            <Card className={isLockedToPatient ? "lg:col-span-3" : "lg:col-span-2"}>
                 <CardHeader className="pb-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
@@ -437,7 +443,7 @@ export function PatientDispenseForm({
                                 <Label className="text-xs font-semibold flex items-center gap-1.5">
                                     <UserCheckIcon className="size-3.5 text-primary" />
                                     {isLockedToPatient
-                                        ? "Patient Record (Locked)"
+                                        ? "Patient Record"
                                         : mode === "patient_dispense"
                                           ? "Patient Record (Required)"
                                           : "Patient Attribution (Optional for Clinic Use)"}
@@ -473,20 +479,11 @@ export function PatientDispenseForm({
                                                 : ""}
                                         </div>
                                     </div>
-                                    <Badge
-                                        className={
-                                            isLockedToPatient
-                                                ? "bg-slate-800 text-white text-[10px] gap-1"
-                                                : "bg-emerald-600 text-white text-[10px]"
-                                        }
-                                    >
-                                        {isLockedToPatient && (
-                                            <LockIcon className="size-2.5" />
-                                        )}
-                                        {isLockedToPatient
-                                            ? "Patient Locked"
-                                            : "Selected"}
-                                    </Badge>
+                                    {!isLockedToPatient && (
+                                        <Badge className="bg-emerald-600 text-white text-[10px]">
+                                            Selected
+                                        </Badge>
+                                    )}
                                 </div>
                             ) : (
                                 <div className="space-y-2">
@@ -665,7 +662,13 @@ export function PatientDispenseForm({
                                                 key={line.key}
                                                 className="grid grid-cols-12 gap-2 items-end rounded-md border p-2.5 bg-background"
                                             >
-                                                <div className="col-span-12 sm:col-span-5 space-y-1">
+                                                <div
+                                                    className={
+                                                        isLockedToPatient
+                                                            ? "col-span-12 sm:col-span-7 space-y-1"
+                                                            : "col-span-12 sm:col-span-5 space-y-1"
+                                                    }
+                                                >
                                                     <Label className="text-[11px] text-muted-foreground">
                                                         Item (Available:{" "}
                                                         {item?.formatted_available ||
@@ -711,36 +714,45 @@ export function PatientDispenseForm({
                                                         </SelectContent>
                                                     </Select>
                                                 </div>
-                                                <div className="col-span-5 sm:col-span-3 space-y-1">
-                                                    <Label className="text-[11px] text-muted-foreground">
-                                                        Packs (
-                                                        {item?.pack_unit_name ||
-                                                            `x${item?.units_per_pack ?? 1}`}
-                                                        )
-                                                    </Label>
-                                                    <Input
-                                                        type="number"
-                                                        min={0}
-                                                        value={line.packs}
-                                                        onChange={(e) =>
-                                                            updateCartLine(
-                                                                line.key,
-                                                                "packs",
-                                                                e.target.value,
+                                                {!isLockedToPatient && (
+                                                    <div className="col-span-5 sm:col-span-3 space-y-1">
+                                                        <Label className="text-[11px] text-muted-foreground">
+                                                            Packs (
+                                                            {item?.pack_unit_name ||
+                                                                `x${item?.units_per_pack ?? 1}`}
                                                             )
-                                                        }
-                                                        className="h-8 text-xs"
-                                                    />
-                                                </div>
-                                                <div className="col-span-5 sm:col-span-3 space-y-1">
+                                                        </Label>
+                                                        <Input
+                                                            type="number"
+                                                            min={0}
+                                                            value={line.packs}
+                                                            onChange={(e) =>
+                                                                updateCartLine(
+                                                                    line.key,
+                                                                    "packs",
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            className="h-8 text-xs"
+                                                        />
+                                                    </div>
+                                                )}
+                                                <div
+                                                    className={
+                                                        isLockedToPatient
+                                                            ? "col-span-10 sm:col-span-4 space-y-1"
+                                                            : "col-span-5 sm:col-span-3 space-y-1"
+                                                    }
+                                                >
                                                     <Label className="text-[11px] text-muted-foreground">
-                                                        Loose{" "}
-                                                        {item?.base_unit_name ||
-                                                            "Units"}
+                                                        {isLockedToPatient
+                                                            ? "No. of Days"
+                                                            : `Loose ${item?.base_unit_name || "Units"}`}
                                                     </Label>
                                                     <Input
                                                         type="number"
-                                                        min={0}
+                                                        min={isLockedToPatient ? 1 : 0}
                                                         value={line.loose_units}
                                                         onChange={(e) =>
                                                             updateCartLine(
@@ -874,8 +886,8 @@ export function PatientDispenseForm({
                             )}
                         </div>
 
-                        {/* Separate Dispensary Payment Controls */}
-                        {(isLockedToPatient || mode === "patient_dispense") && (
+                        {/* Separate Dispensary Payment Controls (Counter Mode Only) */}
+                        {!isLockedToPatient && mode === "patient_dispense" && (
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg border p-3.5 bg-muted/20">
                                 <div className="space-y-1">
                                     <Label className="text-xs font-semibold flex items-center gap-1">
@@ -990,7 +1002,8 @@ export function PatientDispenseForm({
                                 disabled={
                                     isSubmitting ||
                                     items.length === 0 ||
-                                    (fefoPreview !== null &&
+                                    (!isLockedToPatient &&
+                                        fefoPreview !== null &&
                                         !fefoPreview.sufficient)
                                 }
                                 className="cursor-pointer"
@@ -1007,8 +1020,9 @@ export function PatientDispenseForm({
                 </CardContent>
             </Card>
 
-            {/* Live FEFO Allocation Preview */}
-            <Card className="h-fit">
+            {/* Live FEFO Allocation Preview (Counter Mode Only) */}
+            {!isLockedToPatient && (
+                <Card className="h-fit">
                 <CardHeader className="pb-3">
                     <CardTitle className="text-base">
                         Live FEFO Batch Allocation
@@ -1100,6 +1114,7 @@ export function PatientDispenseForm({
                     )}
                 </CardContent>
             </Card>
+            )}
         </div>
     );
 }

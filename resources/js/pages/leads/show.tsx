@@ -331,11 +331,10 @@ export default function SingleLeadPage({
         itemInfo.forEach((info, itemId) => {
             const catalogItem = activeMap.get(itemId);
             if (!catalogItem || info.qty <= 0) return;
-            const upp = Math.max(1, catalogItem.units_per_pack || 1);
             lines.push({
                 item_id: itemId,
-                packs: Math.floor(info.qty / upp),
-                loose_units: info.qty % upp,
+                packs: 0,
+                loose_units: info.qty,
                 food_timing: info.foodTiming,
                 dosage_slots: info.slots,
             });
@@ -2161,7 +2160,7 @@ export default function SingleLeadPage({
 
             {/* Patient Dispensary Modal (Locked to Current Patient + Pre-filled Previously Dispensed Medicines) */}
             <Dialog open={isDispensaryOpen} onOpenChange={setIsDispensaryOpen}>
-                <DialogContent className="sm:max-w-5xl max-h-[90vh] overflow-y-auto p-5 sm:p-6">
+                <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto p-5 sm:p-6">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-base">
                             <PillIcon className="size-4 text-primary" />
