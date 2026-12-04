@@ -81,9 +81,12 @@ export interface Lead {
     status: LeadStatus;
     priority: LeadPriority;
     value: number;
+    paid_amount?: number;
+    paidAmount?: number;
     payment_status?: PaymentStatus;
     paymentStatus?: PaymentStatus;
     doctor: string;
+    doctor_id?: number | null;
     source: string;
     createdAt: string;
     lastContactDate: string;

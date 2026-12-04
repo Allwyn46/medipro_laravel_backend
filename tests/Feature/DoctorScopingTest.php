@@ -16,20 +16,18 @@ beforeEach(function () {
     (new DoctorSeeder)->run();
 });
 
-test('admin can view clinic-wide dashboard and see total clinic revenue matching doctor breakdown', function () {
+test('admin can view clinic-wide dashboard with total clinic revenue while doctor breakdown lives in reports', function () {
     $admin = User::where('role', 'admin')->first();
 
     $response = $this->actingAs($admin)->get(route('dashboard'));
 
     $response->assertOk();
-    $metrics = $response->viewData('page')['props']['metrics'];
-    $doctorRevenues = $response->viewData('page')['props']['doctorRevenues'];
-
-    $sumDoctorRevenues = array_sum(array_column($doctorRevenues, 'revenue'));
+    $props = $response->viewData('page')['props'];
+    $metrics = $props['metrics'];
 
     expect($metrics[0]['title'])->toBe('Total Clinic Revenue')
-        ->and($metrics[0]['value'])->toBe('₹'.number_format($sumDoctorRevenues, 2))
-        ->and($metrics[0]['value'])->toBe('₹25,050.00');
+        ->and($metrics[0]['value'])->toBe('₹8,600.00')
+        ->and($props)->not->toHaveKey('doctorRevenues');
 });
 
 test('doctor sees scoped dashboard with only their assigned revenue and appointments', function () {
@@ -221,30 +219,26 @@ test('doctors cannot access doctor management settings', function () {
     ])->assertForbidden();
 });
 
-test('admin dashboard includes doctor wise revenue breakdown', function () {
+test('admin dashboard excludes moved doctor wise revenue breakdown and shows clinic wide metrics', function () {
     $admin = User::where('role', 'admin')->first();
 
     $response = $this->actingAs($admin)->get(route('dashboard'));
     $response->assertOk();
 
-    $doctorRevenues = $response->viewData('page')['props']['doctorRevenues'];
-    expect($doctorRevenues)->not->toBeEmpty();
-
-    $names = array_column($doctorRevenues, 'name');
-    expect($names)->toContain('Dr. Jamik Tashpulatov')
-        ->and($names)->toContain('Dr. Eddie Lake');
+    $props = $response->viewData('page')['props'];
+    expect($props)->not->toHaveKey('doctorRevenues')
+        ->and($props['metrics'][0]['title'])->toBe('Total Clinic Revenue');
 });
 
-test('doctor dashboard excludes doctor wise revenue breakdown and shows only their revenue', function () {
+test('doctor dashboard shows only their own revenue even when tampering with doctor_id query param', function () {
     $doctorUser = User::where('email', 'eddie.lake@medipro.com')->first();
     $otherDoctor = Doctor::where('id', '!=', $doctorUser->doctor->id)->first();
 
-    // Doctor visits dashboard normally
     $response = $this->actingAs($doctorUser)->get(route('dashboard'));
     $response->assertOk();
 
-    $doctorRevenues = $response->viewData('page')['props']['doctorRevenues'];
-    expect($doctorRevenues)->toBeEmpty();
+    $props = $response->viewData('page')['props'];
+    expect($props)->not->toHaveKey('doctorRevenues');
 
     // Doctor attempts to tamper with doctor_id query param to see another doctor's revenue
     $tamperedResponse = $this->actingAs($doctorUser)->get(route('dashboard', ['doctor_id' => $otherDoctor->id]));
@@ -255,16 +249,19 @@ test('doctor dashboard excludes doctor wise revenue breakdown and shows only the
         ->and($metrics[0]['value'])->toBe('₹5,600.00');
 });
 
-test('admin can filter dashboard by specific doctor id', function () {
+test('admin sees doctor wise revenue breakdown inside dedicated reports module', function () {
     $admin = User::where('role', 'admin')->first();
     $jamik = Doctor::where('name', 'Dr. Jamik Tashpulatov')->first();
 
-    $response = $this->actingAs($admin)->get(route('dashboard', ['doctor_id' => $jamik->id]));
+    $response = $this->actingAs($admin)->get(route('reports.index', [
+        'tab' => 'revenue',
+        'doctor_id' => $jamik->id,
+    ]));
     $response->assertOk();
 
-    $metrics = $response->viewData('page')['props']['metrics'];
-    expect($metrics[0]['title'])->toContain("Dr. Jamik Tashpulatov's Revenue")
-        ->and($metrics[0]['value'])->toBe('₹8,600.00');
+    $doctorSummary = $response->viewData('page')['props']['report']['doctorSummary'];
+    $names = array_column($doctorSummary, 'name');
+    expect($names)->toBe(['Dr. Jamik Tashpulatov']);
 });
 
 test('newly registered doctor reflects in client portal', function () {

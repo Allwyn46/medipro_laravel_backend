@@ -7,6 +7,7 @@ use App\Models\Lead;
 use App\Models\LeadActivity;
 use App\Models\LeadFormField;
 use App\Models\User;
+use App\Services\InventoryFefoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -32,7 +33,15 @@ class LeadController extends Controller
     public function show(int $id): Response
     {
         $allLeads = self::getLeads();
-        $lead = Lead::with(['activities', 'documents.uploader'])->find($id);
+        $lead = Lead::with([
+            'activities',
+            'documents.uploader',
+            'dispenseTransactions.dispenser:id,name',
+            'dispenseTransactions.doctor:id,name',
+            'dispenseTransactions.voider:id,name',
+            'dispenseTransactions.items.item:id,name,sku,base_unit_name',
+            'dispenseTransactions.items.batch:id,batch_number,expiry_date',
+        ])->find($id);
 
         if (! $lead) {
             abort(404, 'Lead not found');
@@ -42,11 +51,24 @@ class LeadController extends Controller
             abort(403, 'Unauthorized. You do not have access to this patient lead.');
         }
 
+        $dispenseTransactions = $lead->dispenseTransactions
+            ->map(fn ($tx): array => DispensaryController::serializeTransaction($tx))
+            ->values()
+            ->all();
+
+        $dispensaryItems = DispensaryController::availableCatalogItems(app(InventoryFefoService::class));
+        $dispensaryDoctors = Doctor::active()
+            ->orderBy('name')
+            ->get(['id', 'name', 'specialty', 'room']);
+
         return Inertia::render('leads/show', [
             'lead' => $lead,
             'allLeads' => $allLeads,
             'customFields' => LeadFormField::all(),
             'documents' => $lead->documents,
+            'dispenseTransactions' => $dispenseTransactions,
+            'dispensaryItems' => $dispensaryItems,
+            'dispensaryDoctors' => $dispensaryDoctors,
         ]);
     }
 
@@ -175,6 +197,7 @@ class LeadController extends Controller
         $validated = $request->validate([
             'status' => ['required', 'string', 'in:New patients,New Patients,Contacted patients,Contacted Patients,Consultation Scheduled,Follow up patients,Follow-up Patients,Confirmed patients,Confirmed Patients,Reschedule,New,Contacted,Treatment Plan Sent,Won,Lost'],
             'value' => ['nullable', 'numeric', 'min:0'],
+            'paid_amount' => ['nullable', 'numeric', 'min:0'],
             'payment_status' => ['nullable', 'string', 'in:Pending,Partially Paid,Paid'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
@@ -187,12 +210,35 @@ class LeadController extends Controller
             'last_contact_date' => now()->format('Y-m-d'),
         ];
 
+        $effectiveValue = isset($validated['value'])
+            ? (float) $validated['value']
+            : (float) $lead->value;
+
         if (isset($validated['value'])) {
-            $updateData['value'] = (float) $validated['value'];
+            $updateData['value'] = $effectiveValue;
         }
 
+        $effectivePaymentStatus = $validated['payment_status'] ?? $lead->payment_status;
+
         if (isset($validated['payment_status'])) {
-            $updateData['payment_status'] = $validated['payment_status'];
+            $updateData['payment_status'] = $effectivePaymentStatus;
+        }
+
+        if ($effectivePaymentStatus === 'Paid') {
+            $updateData['paid_amount'] = $effectiveValue;
+        } elseif ($effectivePaymentStatus === 'Pending') {
+            $updateData['paid_amount'] = 0.0;
+        } elseif (array_key_exists('paid_amount', $validated) && $validated['paid_amount'] !== null) {
+            $paid = (float) $validated['paid_amount'];
+            if ($paid > $effectiveValue) {
+                return response()->json([
+                    'message' => 'Paid amount cannot exceed total treatment value.',
+                    'errors' => [
+                        'paid_amount' => ['Paid amount cannot exceed total treatment value.'],
+                    ],
+                ], 422);
+            }
+            $updateData['paid_amount'] = $paid;
         }
 
         $lead->update($updateData);

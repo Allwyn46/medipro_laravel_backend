@@ -32,7 +32,11 @@ import {
     CommandIcon,
     StethoscopeIcon,
     CalendarIcon,
+    PackageIcon,
+    PillIcon,
 } from "lucide-react";
+import { index as inventoryIndex } from "@/actions/App/Http/Controllers/InventoryController";
+import { index as dispensaryIndex } from "@/actions/App/Http/Controllers/DispensaryController";
 
 const data = {
     user: {
@@ -164,13 +168,23 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         };
     };
 
-    const isAdmin = auth?.user?.role === "admin" || auth?.role === "admin";
+    const role = auth?.user?.role || auth?.role || "doctor";
+    const isAdmin = role === "admin";
+    const isInventoryRole =
+        role === "inventory_manager" || role === "inventory_staff";
+    const roleSubtitle =
+        role === "inventory_manager"
+            ? "Inventory Manager"
+            : role === "inventory_staff"
+              ? "Inventory Staff"
+              : "Clinic Administrator";
+
     const displayName =
         auth?.doctor?.name || auth?.user?.name || "Clinic Staff";
     const displayEmail =
         auth?.doctor?.specialty ||
-        (isAdmin
-            ? "Clinic Administrator"
+        (isAdmin || isInventoryRole
+            ? roleSubtitle
             : auth?.user?.email || "staff@medipro.com");
 
     const currentUser = {
@@ -179,6 +193,41 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         avatar: "/avatars/shadcn.jpg",
     };
 
+    const navItems = React.useMemo(() => {
+        const inventoryNav = [
+            {
+                title: "Inventory",
+                url: inventoryIndex.url(),
+                icon: <PackageIcon />,
+            },
+            {
+                title: "Dispensary",
+                url: dispensaryIndex.url(),
+                icon: <PillIcon />,
+            },
+        ];
+
+        if (isInventoryRole) {
+            return inventoryNav;
+        }
+
+        if (!isAdmin) {
+            return data.navMain;
+        }
+
+        return [
+            ...data.navMain,
+            ...inventoryNav,
+            {
+                title: "Reports",
+                url: "/reports",
+                icon: <FileChartColumnIcon />,
+            },
+        ];
+    }, [isAdmin, isInventoryRole]);
+
+    const homeUrl = isInventoryRole ? inventoryIndex.url() : "/dashboard";
+
     return (
         <Sidebar collapsible="offcanvas" {...props}>
             <SidebarHeader>
@@ -186,7 +235,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     <SidebarMenuItem>
                         <SidebarMenuButton
                             className="data-[slot=sidebar-menu-button]:p-1.5! h-auto py-2"
-                            render={<a href="/dashboard" />}
+                            render={<a href={homeUrl} />}
                         >
                             <BrandLogo size="sm" />
                         </SidebarMenuButton>
@@ -194,7 +243,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 </SidebarMenu>
             </SidebarHeader>
             <SidebarContent>
-                <NavMain items={data.navMain} />
+                <NavMain items={navItems} />
                 {/* <NavDocuments items={data.documents} /> */}
                 {/* <NavSecondary items={data.navSecondary} className="mt-auto" /> */}
             </SidebarContent>

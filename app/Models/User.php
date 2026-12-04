@@ -17,18 +17,36 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $email
  * @property string $role
+ * @property bool $is_active
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'password', 'role'])]
+#[Fillable(['name', 'email', 'password', 'role', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    public const ROLE_ADMIN = 'admin';
+
+    public const ROLE_DOCTOR = 'doctor';
+
+    public const ROLE_INVENTORY_MANAGER = 'inventory_manager';
+
+    public const ROLE_INVENTORY_STAFF = 'inventory_staff';
+
+    /**
+     * Default model attributes.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'is_active' => true,
+    ];
 
     /**
      * Get the attributes that should be cast.
@@ -41,6 +59,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'role' => 'string',
+            'is_active' => 'boolean',
         ];
     }
 
@@ -49,7 +68,7 @@ class User extends Authenticatable
      */
     public function isAdmin(): bool
     {
-        return $this->role === 'admin';
+        return $this->role === self::ROLE_ADMIN;
     }
 
     /**
@@ -57,11 +76,59 @@ class User extends Authenticatable
      */
     public function isDoctor(): bool
     {
-        return $this->role === 'doctor';
+        return $this->role === self::ROLE_DOCTOR;
     }
 
     /**
-     * The clinical doctor profile associated with this user.
+     * Check if the authenticated user is an inventory manager supervisor.
+     */
+    public function isInventoryManager(): bool
+    {
+        return $this->role === self::ROLE_INVENTORY_MANAGER;
+    }
+
+    /**
+     * Check if the authenticated user is dispensary counter staff.
+     */
+    public function isInventoryStaff(): bool
+    {
+        return $this->role === self::ROLE_INVENTORY_STAFF;
+    }
+
+    /**
+     * Check if the user belongs to an inventory/dispensary role.
+     */
+    public function isInventoryUser(): bool
+    {
+        return $this->isInventoryManager() || $this->isInventoryStaff();
+    }
+
+    /**
+     * Check if the user can manage inventory catalog, batch intake, write-offs, and voids.
+     */
+    public function canSuperviseInventory(): bool
+    {
+        return $this->isAdmin() || $this->isInventoryManager();
+    }
+
+    /**
+     * Check if the user has clinical CRM access (dashboard, leads, appointments).
+     */
+    public function isClinicalUser(): bool
+    {
+        return $this->isAdmin() || $this->isDoctor();
+    }
+
+    /**
+     * Resolve default post-login home route name based on role.
+     */
+    public function defaultHomeRouteName(): string
+    {
+        return $this->isInventoryUser() ? 'inventory.index' : 'dashboard';
+    }
+
+    /**
+     * Get the doctor profile associated with this user, if any.
      */
     public function doctor(): HasOne
     {

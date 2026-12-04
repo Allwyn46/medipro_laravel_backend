@@ -42,13 +42,20 @@ class LoginController extends Controller
                 ], 401);
             }
 
+            if ($user->is_active === false) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Your staff account has been deactivated. Contact a clinic administrator.',
+                ], 403);
+            }
+
             Auth::login($user);
             $request->session()->regenerate();
 
             return response()->json([
                 'status' => 'success',
                 'message' => 'User logged in successfully',
-                'redirect' => route('dashboard'),
+                'redirect' => route($user->defaultHomeRouteName()),
             ]);
         } catch (\Throwable $e) {
             Log::error('Login error: '.$e->getMessage());

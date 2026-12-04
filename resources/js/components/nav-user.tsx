@@ -20,8 +20,10 @@ import {
     CircleUserRoundIcon,
     SettingsIcon,
     UserPlusIcon,
+    UsersIcon,
     LogOutIcon,
 } from "lucide-react";
+import { index as staffIndex } from "@/actions/App/Http/Controllers/StaffUserController";
 
 export function NavUser({
     user,
@@ -41,9 +43,18 @@ export function NavUser({
         };
     };
 
-    const isAdmin = auth?.user?.role === "admin" || auth?.role === "admin";
+    const role = auth?.user?.role || auth?.role || "";
+    const isAdmin = role === "admin";
+    const roleSubtitle =
+        role === "inventory_manager"
+            ? "Inventory Manager"
+            : role === "inventory_staff"
+              ? "Inventory Staff"
+              : isAdmin
+                ? "Clinic Administrator"
+                : auth?.user?.email || user.email;
     const displayName = auth?.doctor?.name || auth?.user?.name || user.name;
-    const displaySub = auth?.doctor?.specialty || (isAdmin ? "Clinic Administrator" : (auth?.user?.email || user.email));
+    const displaySub = auth?.doctor?.specialty || roleSubtitle;
 
     const initials = displayName
         .split(" ")
@@ -131,6 +142,13 @@ export function NavUser({
                                     >
                                         <UserPlusIcon />
                                         Manage Doctors
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                        onClick={() => router.visit(staffIndex.url())}
+                                        className="cursor-pointer"
+                                    >
+                                        <UsersIcon />
+                                        Staff &amp; Inventory Roles
                                     </DropdownMenuItem>
                                 </DropdownMenuGroup>
                             </>

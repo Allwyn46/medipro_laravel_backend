@@ -3,11 +3,15 @@
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DispensaryController;
 use App\Http\Controllers\DoctorController;
+use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\LeadController;
 use App\Http\Controllers\LeadDocumentController;
 use App\Http\Controllers\LeadFormFieldController;
 use App\Http\Controllers\PipelineController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\StaffUserController;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use Illuminate\Support\Facades\Route;
@@ -27,7 +31,9 @@ Route::get('/', function () {
     ]);
 })->name('home');
 
-Route::get('/staff', fn () => auth()->check() ? redirect()->route('dashboard') : redirect()->route('login'))->name('staff.portal');
+Route::get('/staff', fn () => auth()->check()
+    ? redirect()->route(auth()->user()->defaultHomeRouteName())
+    : redirect()->route('login'))->name('staff.portal');
 Route::inertia('/error', 'ErrorPages/wentWrong')->name('error');
 
 // PUBLIC APPOINTMENT & DOCTOR APIS
@@ -44,32 +50,72 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
-    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
-    Route::get('/pipeline', [PipelineController::class, 'index'])->name('pipeline');
-    Route::get('/leads', [LeadController::class, 'index'])->name('leads.index');
-    Route::get('/leads/{id}', [LeadController::class, 'show'])->name('leads.show');
-    Route::get('/appointments', [AppointmentController::class, 'registry'])->name('appointments.index');
 
-    // APPOINTMENT MANAGEMENT APIS
-    Route::get('/api/patients', [AppointmentController::class, 'patients'])->name('patients.index');
-    Route::patch('/api/appointments/{id}', [AppointmentController::class, 'update'])->name('appointments.update');
-    Route::patch('/appointments/{id}', [AppointmentController::class, 'update']);
-    Route::post('/api/appointments/{id}/confirm', [AppointmentController::class, 'confirm'])->name('appointments.confirm');
-    Route::post('/api/appointments/{id}/decline', [AppointmentController::class, 'decline'])->name('appointments.decline');
+    // DISPENSARY RECEIPT PDF (Accessible to Admin, Inventory roles, or owning Doctor)
+    Route::get('/api/inventory/transactions/{id}/receipt.pdf', [DispensaryController::class, 'receiptPdf'])
+        ->name('inventory.transactions.receipt');
 
-    // LEAD MANAGEMENT APIS
-    Route::post('/api/leads', [LeadController::class, 'store'])->name('leads.store');
-    Route::patch('/api/leads/{id}/status', [LeadController::class, 'updateStatus'])->name('leads.update-status');
-    Route::post('/api/leads/{id}/notes', [LeadController::class, 'addNote'])->name('leads.add-note');
+    // CLINICAL CRM ROUTES (Admin & Doctors only — PHI isolated from Inventory roles)
+    Route::middleware('role:admin,doctor')->group(function () {
+        Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::get('/pipeline', [PipelineController::class, 'index'])->name('pipeline');
+        Route::get('/leads', [LeadController::class, 'index'])->name('leads.index');
+        Route::get('/leads/{id}', [LeadController::class, 'show'])->name('leads.show');
+        Route::get('/appointments', [AppointmentController::class, 'registry'])->name('appointments.index');
 
-    // LEAD PRESCRIPTION & DIAGNOSTIC DOCUMENTS
-    Route::post('/api/leads/{id}/documents', [LeadDocumentController::class, 'store'])->name('leads.documents.store');
-    Route::get('/api/leads/{id}/documents/{documentId}/stream', [LeadDocumentController::class, 'stream'])->name('leads.documents.stream');
-    Route::get('/api/leads/{id}/documents/{documentId}/download', [LeadDocumentController::class, 'download'])->name('leads.documents.download');
-    Route::post('/api/leads/{id}/documents/{documentId}/void', [LeadDocumentController::class, 'void'])->name('leads.documents.void');
+        // APPOINTMENT MANAGEMENT APIS
+        Route::get('/api/patients', [AppointmentController::class, 'patients'])->name('patients.index');
+        Route::patch('/api/appointments/{id}', [AppointmentController::class, 'update'])->name('appointments.update');
+        Route::patch('/appointments/{id}', [AppointmentController::class, 'update']);
+        Route::post('/api/appointments/{id}/confirm', [AppointmentController::class, 'confirm'])->name('appointments.confirm');
+        Route::post('/api/appointments/{id}/decline', [AppointmentController::class, 'decline'])->name('appointments.decline');
+
+        // LEAD MANAGEMENT APIS
+        Route::post('/api/leads', [LeadController::class, 'store'])->name('leads.store');
+        Route::patch('/api/leads/{id}/status', [LeadController::class, 'updateStatus'])->name('leads.update-status');
+        Route::post('/api/leads/{id}/notes', [LeadController::class, 'addNote'])->name('leads.add-note');
+
+        // LEAD PRESCRIPTION & DIAGNOSTIC DOCUMENTS
+        Route::post('/api/leads/{id}/documents', [LeadDocumentController::class, 'store'])->name('leads.documents.store');
+        Route::get('/api/leads/{id}/documents/{documentId}/stream', [LeadDocumentController::class, 'stream'])->name('leads.documents.stream');
+        Route::get('/api/leads/{id}/documents/{documentId}/download', [LeadDocumentController::class, 'download'])->name('leads.documents.download');
+        Route::post('/api/leads/{id}/documents/{documentId}/void', [LeadDocumentController::class, 'void'])->name('leads.documents.void');
+
+        // PATIENT-SCOPED DISPENSARY (Single Lead Page)
+        Route::post('/api/leads/{id}/preview-fefo', [DispensaryController::class, 'previewFefoForLead'])->name('leads.dispensary.preview-fefo');
+        Route::post('/api/leads/{id}/dispense', [DispensaryController::class, 'storeForLead'])->name('leads.dispensary.store');
+    });
+
+    // INVENTORY & DISPENSARY OPERATIONS (Admin, Inventory Manager, Inventory Staff)
+    Route::middleware('role:admin,inventory_manager,inventory_staff')->group(function () {
+        Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
+        Route::get('/dispensary', [DispensaryController::class, 'index'])->name('dispensary.index');
+
+        Route::get('/api/inventory/patients/search', [DispensaryController::class, 'searchPatients'])
+            ->name('inventory.patients.search');
+        Route::post('/api/inventory/preview-fefo', [DispensaryController::class, 'previewFefo'])
+            ->name('inventory.preview-fefo');
+        Route::post('/api/inventory/dispense', [DispensaryController::class, 'store'])
+            ->name('inventory.dispense');
+        Route::post('/api/inventory/transactions/{id}/payments', [DispensaryController::class, 'recordPayment'])
+            ->name('inventory.transactions.payments');
+    });
+
+    // INVENTORY SUPERVISOR ACTIONS (Admin & Inventory Manager only)
+    Route::middleware('role:admin,inventory_manager')->group(function () {
+        Route::post('/api/inventory/items', [InventoryController::class, 'storeItem'])->name('inventory.items.store');
+        Route::patch('/api/inventory/items/{id}', [InventoryController::class, 'updateItem'])->name('inventory.items.update');
+        Route::post('/api/inventory/batches', [InventoryController::class, 'storeBatch'])->name('inventory.batches.store');
+        Route::post('/api/inventory/batches/{id}/write-off', [InventoryController::class, 'writeOffBatch'])->name('inventory.batches.write-off');
+        Route::post('/api/inventory/transactions/{id}/void', [DispensaryController::class, 'voidTransaction'])->name('inventory.transactions.void');
+    });
 
     // ADMIN ONLY ROUTES
     Route::middleware('admin')->group(function () {
+        Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/export/xlsx', [ReportController::class, 'exportXlsx'])->name('reports.export.xlsx');
+        Route::get('/reports/export/pdf', [ReportController::class, 'exportPdf'])->name('reports.export.pdf');
+
         Route::post('/api/appointments/reset-demo', [AppointmentController::class, 'resetDemo'])->name('appointments.reset-demo');
 
         // SETTINGS & LEAD FORM FIELDS
@@ -84,5 +130,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/api/doctors', [DoctorController::class, 'store'])->name('doctors.store');
         Route::patch('/api/doctors/{id}', [DoctorController::class, 'update'])->name('doctors.update');
         Route::delete('/api/doctors/{id}', [DoctorController::class, 'destroy'])->name('doctors.destroy');
+
+        // INVENTORY STAFF & MANAGER ACCOUNT MANAGEMENT
+        Route::get('/settings/staff', [StaffUserController::class, 'index'])->name('settings.staff');
+        Route::post('/api/settings/staff', [StaffUserController::class, 'store'])->name('settings.staff.store');
+        Route::patch('/api/settings/staff/{id}', [StaffUserController::class, 'update'])->name('settings.staff.update');
     });
 });

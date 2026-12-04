@@ -15,7 +15,8 @@ class EnsureUserIsAdmin
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if (! $request->user() || ! $request->user()->isAdmin()) {
+        $user = $request->user();
+        if (! $user || $user->is_active === false || ! $user->isAdmin()) {
             abort(403, 'Unauthorized. Administrative credentials required.');
         }
 

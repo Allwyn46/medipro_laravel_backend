@@ -30,6 +30,7 @@ class Lead extends Model
         'createdAt',
         'lastContactDate',
         'paymentStatus',
+        'paidAmount',
     ];
 
     /**
@@ -41,6 +42,7 @@ class Lead extends Model
     {
         return [
             'value' => 'float',
+            'paid_amount' => 'float',
             'last_contact_date' => 'date',
             'custom_fields' => 'array',
             'created_at' => 'datetime',
@@ -79,6 +81,16 @@ class Lead extends Model
     }
 
     /**
+     * Get all dispensary issues / medicine receipts linked to this patient lead.
+     *
+     * @return HasMany<DispenseTransaction, $this>
+     */
+    public function dispenseTransactions(): HasMany
+    {
+        return $this->hasMany(DispenseTransaction::class)->orderByDesc('id');
+    }
+
+    /**
      * Accessor for camelCase createdAt expected by frontend components.
      */
     public function getCreatedAtAttribute(): ?string
@@ -104,5 +116,13 @@ class Lead extends Model
     public function getPaymentStatusAttribute(): string
     {
         return $this->attributes['payment_status'] ?? 'Pending';
+    }
+
+    /**
+     * Accessor for camelCase paidAmount expected by frontend components.
+     */
+    public function getPaidAmountAttribute(): float
+    {
+        return (float) ($this->attributes['paid_amount'] ?? 0);
     }
 }

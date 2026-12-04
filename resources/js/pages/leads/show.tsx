@@ -44,7 +44,22 @@ import {
     ImageIcon,
     XIcon,
     Loader2Icon,
+    PillIcon,
 } from "lucide-react";
+import {
+    previewFefoForLead,
+    receiptPdf,
+    storeForLead,
+} from "@/actions/App/Http/Controllers/DispensaryController";
+import {
+    PatientDispenseForm,
+    type PrefillCartLine,
+} from "@/components/dispensary/patient-dispense-form";
+import type {
+    DispensaryDoctorOption,
+    DispenseTransaction,
+    InventoryItem,
+} from "@/types/inventory";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -268,12 +283,80 @@ export default function SingleLeadPage({
     allLeads = [],
     customFields = [],
     documents: initialDocuments = [],
+    dispenseTransactions = [],
+    dispensaryItems = [],
+    dispensaryDoctors = [],
 }: {
     lead: Lead;
     allLeads?: Lead[];
     customFields?: LeadFormField[];
     documents?: LeadDocument[];
+    dispenseTransactions?: DispenseTransaction[];
+    dispensaryItems?: InventoryItem[];
+    dispensaryDoctors?: DispensaryDoctorOption[];
 }) {
+    const [isDispensaryOpen, setIsDispensaryOpen] = React.useState(false);
+
+    const prefillDispensary = React.useMemo(() => {
+        const lastCompleted = dispenseTransactions.find(
+            (tx) => tx.type === "patient_dispense" && tx.status === "completed",
+        );
+        if (!lastCompleted) {
+            return {
+                sourceReceipt: null as string | null,
+                lines: undefined as PrefillCartLine[] | undefined,
+            };
+        }
+
+        const itemInfo = new Map<
+            number,
+            { qty: number; foodTiming: string | null; slots: string[] }
+        >();
+        for (const line of lastCompleted.items) {
+            const prev = itemInfo.get(line.item_id);
+            itemInfo.set(line.item_id, {
+                qty: (prev?.qty ?? 0) + line.qty_base,
+                foodTiming: prev?.foodTiming ?? line.food_timing ?? null,
+                slots:
+                    prev && prev.slots.length > 0
+                        ? prev.slots
+                        : line.dosage_slots || [],
+            });
+        }
+
+        const activeMap = new Map<number, InventoryItem>();
+        dispensaryItems.forEach((it) => activeMap.set(it.id, it));
+
+        const lines: PrefillCartLine[] = [];
+        itemInfo.forEach((info, itemId) => {
+            const catalogItem = activeMap.get(itemId);
+            if (!catalogItem || info.qty <= 0) return;
+            const upp = Math.max(1, catalogItem.units_per_pack || 1);
+            lines.push({
+                item_id: itemId,
+                packs: Math.floor(info.qty / upp),
+                loose_units: info.qty % upp,
+                food_timing: info.foodTiming,
+                dosage_slots: info.slots,
+            });
+        });
+
+        return {
+            sourceReceipt:
+                lines.length > 0 ? lastCompleted.receipt_number : null,
+            lines: lines.length > 0 ? lines : undefined,
+        };
+    }, [dispenseTransactions, dispensaryItems]);
+
+    const resolvedLeadDoctorId = React.useMemo(() => {
+        if (lead.doctor_id) return lead.doctor_id;
+        const match = dispensaryDoctors.find(
+            (d) =>
+                d.name.trim().toLowerCase() ===
+                (lead.doctor || "").trim().toLowerCase(),
+        );
+        return match?.id ?? null;
+    }, [lead.doctor_id, lead.doctor, dispensaryDoctors]);
     const getFieldLabel = (key: string) => {
         const match = customFields.find((f) => f.name === key);
         return match?.label || key.replace(/_/g, " ");
@@ -283,6 +366,9 @@ export default function SingleLeadPage({
     );
     const [currentValue, setCurrentValue] = React.useState<number>(
         Number(lead.value) || 0
+    );
+    const [currentPaidAmount, setCurrentPaidAmount] = React.useState<number>(
+        Number(lead.paid_amount ?? lead.paidAmount) || 0
     );
     const [currentPaymentStatus, setCurrentPaymentStatus] =
         React.useState<PaymentStatus>(
@@ -312,6 +398,7 @@ export default function SingleLeadPage({
     React.useEffect(() => {
         setCurrentStatus(lead.status);
         setCurrentValue(Number(lead.value) || 0);
+        setCurrentPaidAmount(Number(lead.paid_amount ?? lead.paidAmount) || 0);
         setCurrentPaymentStatus(
             lead.payment_status || lead.paymentStatus || "Pending"
         );
@@ -327,6 +414,9 @@ export default function SingleLeadPage({
     const [isWonDialogOpen, setIsWonDialogOpen] = React.useState(false);
     const [wonAmount, setWonAmount] = React.useState(
         String(lead.value || 1500)
+    );
+    const [wonPaidAmount, setWonPaidAmount] = React.useState(
+        String(lead.paid_amount ?? lead.paidAmount ?? 0)
     );
     const [wonPaymentStatus, setWonPaymentStatus] =
         React.useState<PaymentStatus>(
@@ -403,6 +493,7 @@ export default function SingleLeadPage({
             status === "Confirmed Patients"
         ) {
             setWonAmount(String(currentValue || 1500));
+            setWonPaidAmount(String(currentPaidAmount || 0));
             setWonPaymentStatus("Paid");
             setWonNotes("");
             setIsWonDialogOpen(true);
@@ -454,6 +545,23 @@ export default function SingleLeadPage({
             return;
         }
 
+        const numericPaidAmount =
+            wonPaymentStatus === "Paid"
+                ? numericAmount
+                : wonPaymentStatus === "Pending"
+                  ? 0
+                  : parseFloat(wonPaidAmount || "0");
+
+        if (
+            wonPaymentStatus === "Partially Paid" &&
+            (isNaN(numericPaidAmount) ||
+                numericPaidAmount < 0 ||
+                numericPaidAmount > numericAmount)
+        ) {
+            toast.error("Paid amount must be between ₹0 and Total Amount");
+            return;
+        }
+
         setIsSavingWon(true);
         try {
             const res = await fetch(`/api/leads/${lead.id}/status`, {
@@ -465,6 +573,7 @@ export default function SingleLeadPage({
                 body: JSON.stringify({
                     status: "Confirmed patients",
                     value: numericAmount,
+                    paid_amount: numericPaidAmount,
                     payment_status: wonPaymentStatus,
                     notes: wonNotes.trim() || undefined,
                 }),
@@ -478,6 +587,7 @@ export default function SingleLeadPage({
             const data = await res.json();
             setCurrentStatus("Confirmed patients");
             setCurrentValue(numericAmount);
+            setCurrentPaidAmount(numericPaidAmount);
             setCurrentPaymentStatus(wonPaymentStatus);
             if (data.activity) {
                 setActivities((prev) => [data.activity, ...prev]);
@@ -969,6 +1079,16 @@ export default function SingleLeadPage({
                             </DropdownMenuContent>
                         </DropdownMenu>
 
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setIsDispensaryOpen(true)}
+                            className="cursor-pointer shadow-xs"
+                        >
+                            <PillIcon className="size-3.5 mr-1.5 text-primary" />
+                            Patient Dispensary
+                        </Button>
+
                         <BookAppointmentDialog
                             lockPatient
                             initialData={{
@@ -1042,6 +1162,17 @@ export default function SingleLeadPage({
                                         {currentPaymentStatus}
                                     </Badge>
                                 </div>
+                                {currentPaymentStatus === "Partially Paid" && (
+                                    <div className="flex items-center justify-between py-1 border-b">
+                                        <span className="flex items-center gap-1.5 text-muted-foreground">
+                                            <IndianRupeeIcon className="size-4" />
+                                            Amount Paid / Balance Due
+                                        </span>
+                                        <span className="font-medium text-foreground tabular-nums">
+                                            ₹{currentPaidAmount.toLocaleString()} / ₹{Math.max(0, currentValue - currentPaidAmount).toLocaleString()}
+                                        </span>
+                                    </div>
+                                )}
                                 <div className="flex items-center justify-between py-1 border-b">
                                     <span className="flex items-center gap-1.5 text-muted-foreground">
                                         <UserIcon className="size-4" />
@@ -1113,7 +1244,9 @@ export default function SingleLeadPage({
                                         </Label>
                                         <Select
                                             value={prescriptionCategory}
-                                            onValueChange={setPrescriptionCategory}
+                                            onValueChange={(val) => {
+                                                if (val) setPrescriptionCategory(val);
+                                            }}
                                         >
                                             <SelectTrigger id="prescription-category" className="w-full text-xs h-8">
                                                 <SelectValue placeholder="Select prescription type" />
@@ -1287,6 +1420,13 @@ export default function SingleLeadPage({
                                         <span>Prescriptions</span>
                                         <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0 h-4">
                                             {activeDocuments.length}
+                                        </Badge>
+                                    </TabsTrigger>
+                                    <TabsTrigger value="dispensary" className="text-xs gap-1.5 px-3">
+                                        <PillIcon className="size-3.5" />
+                                        <span>Dispensary History</span>
+                                        <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0 h-4">
+                                            {dispenseTransactions.length}
                                         </Badge>
                                     </TabsTrigger>
                                 </TabsList>
@@ -1528,6 +1668,149 @@ export default function SingleLeadPage({
                                     )}
                                 </div>
                             </TabsContent>
+
+                            {/* Tab 3: Read-Only Dispensary History */}
+                            <TabsContent value="dispensary" className="mt-0">
+                                <div className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-xs">
+                                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                                        <div>
+                                            <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                                                Dispensary &amp; Medicine Issue History
+                                            </h2>
+                                            <p className="text-xs text-muted-foreground">
+                                                Read-only pharmacy dispense receipts and clinic consumables billed separately from consultation fees.
+                                            </p>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <Badge variant="secondary" className="w-fit">
+                                                {dispenseTransactions.length} Receipts
+                                            </Badge>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                onClick={() => setIsDispensaryOpen(true)}
+                                                className="h-8 text-xs gap-1.5 cursor-pointer"
+                                            >
+                                                <PillIcon className="size-3.5" />
+                                                <span>Patient Dispensary</span>
+                                            </Button>
+                                        </div>
+                                    </div>
+
+                                    {dispenseTransactions.length === 0 ? (
+                                        <div className="rounded-lg border border-dashed p-8 text-center text-xs text-muted-foreground">
+                                            No dispensary medicines or supplies have been issued for this patient yet.
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-3">
+                                            {dispenseTransactions.map((tx) => (
+                                                <Card key={tx.id} className="p-4 border bg-background/60">
+                                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-3">
+                                                        <div>
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="font-mono text-xs font-bold">
+                                                                    {tx.receipt_number}
+                                                                </span>
+                                                                <Badge variant="outline" className="text-[10px]">
+                                                                    {tx.type === "patient_dispense"
+                                                                        ? "Patient Dispense"
+                                                                        : "Clinic Use"}
+                                                                </Badge>
+                                                                {tx.status === "voided" ? (
+                                                                    <Badge className="bg-red-600 text-white text-[10px]">
+                                                                        Voided
+                                                                    </Badge>
+                                                                ) : (
+                                                                    <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]">
+                                                                        {tx.payment_status}
+                                                                    </Badge>
+                                                                )}
+                                                            </div>
+                                                            <div className="text-[11px] text-muted-foreground mt-1">
+                                                                {tx.created_at} · Dispensed by {tx.dispensed_by_name}
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="flex items-center gap-3">
+                                                            <div className="text-right">
+                                                                <div className="text-xs font-bold tabular-nums">
+                                                                    ₹{tx.total_amount.toFixed(2)}
+                                                                </div>
+                                                                {tx.type === "patient_dispense" && tx.balance_due > 0 && (
+                                                                    <div className="text-[10px] text-amber-600 tabular-nums">
+                                                                        Balance Due: ₹{tx.balance_due.toFixed(2)}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                            <Button
+                                                                variant="outline"
+                                                                size="sm"
+                                                                className="h-8 text-xs gap-1"
+                                                                render={
+                                                                    <a
+                                                                        href={receiptPdf.url({ id: tx.id })}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                    />
+                                                                }
+                                                            >
+                                                                <DownloadIcon className="size-3.5" />
+                                                                <span>Receipt PDF</span>
+                                                            </Button>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="mt-3 space-y-1.5">
+                                                        {tx.items.map((item) => (
+                                                            <div
+                                                                key={item.id}
+                                                                className="flex items-center justify-between text-xs"
+                                                            >
+                                                                <div>
+                                                                    <span className="font-medium">
+                                                                        {item.item_name}
+                                                                    </span>{" "}
+                                                                    <span className="text-muted-foreground">
+                                                                        x{item.qty_base} {item.base_unit_name}
+                                                                    </span>{" "}
+                                                                    <span className="font-mono text-[10px] text-muted-foreground">
+                                                                        (Batch {item.batch_number}
+                                                                        {item.expiry_date
+                                                                            ? ` · Exp ${item.expiry_date}`
+                                                                            : ""}
+                                                                        )
+                                                                    </span>
+                                                                    {((item.dosage_slots &&
+                                                                        item.dosage_slots.length > 0) ||
+                                                                        item.food_timing) && (
+                                                                        <span className="ml-2 text-[11px] text-primary font-medium">
+                                                                            {[
+                                                                                item.dosage_slots?.join(", "),
+                                                                                item.food_timing,
+                                                                            ]
+                                                                                .filter(Boolean)
+                                                                                .join(" · ")}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                <span className="font-medium tabular-nums">
+                                                                    ₹{item.line_total.toFixed(2)}
+                                                                </span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+
+                                                    {tx.status === "voided" && tx.void_reason && (
+                                                        <div className="mt-2 rounded bg-red-50 dark:bg-red-950/30 px-2.5 py-1.5 text-[11px] text-red-700 dark:text-red-300">
+                                                            Voided reason: {tx.void_reason}
+                                                        </div>
+                                                    )}
+                                                </Card>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </TabsContent>
                         </Tabs>
                     </div>
                 </div>
@@ -1616,6 +1899,37 @@ export default function SingleLeadPage({
                                 </SelectContent>
                             </Select>
                         </div>
+
+                        {wonPaymentStatus === "Partially Paid" && (
+                            <div className="flex flex-col gap-1.5">
+                                <Label htmlFor="wonPaidAmount" className="text-xs font-medium">
+                                    Paid Amount So Far (₹) <span className="text-destructive">*</span>
+                                </Label>
+                                <div className="relative">
+                                    <IndianRupeeIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                                    <Input
+                                        id="wonPaidAmount"
+                                        type="number"
+                                        min="0"
+                                        max={wonAmount || undefined}
+                                        step="50"
+                                        required
+                                        placeholder="Enter advance or partial payment received"
+                                        value={wonPaidAmount}
+                                        onChange={(e) => setWonPaidAmount(e.target.value)}
+                                        className="pl-8 text-xs h-8"
+                                    />
+                                </div>
+                                <p className="text-[11px] text-muted-foreground">
+                                    Remaining balance due: ₹
+                                    {Math.max(
+                                        0,
+                                        (parseFloat(wonAmount || "0") || 0) -
+                                            (parseFloat(wonPaidAmount || "0") || 0)
+                                    ).toLocaleString()}
+                                </p>
+                            </div>
+                        )}
 
                         {/* Optional Remarks */}
                         <div className="flex flex-col gap-1.5">
@@ -1842,6 +2156,49 @@ export default function SingleLeadPage({
                             )}
                         </div>
                     </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Patient Dispensary Modal (Locked to Current Patient + Pre-filled Previously Dispensed Medicines) */}
+            <Dialog open={isDispensaryOpen} onOpenChange={setIsDispensaryOpen}>
+                <DialogContent className="sm:max-w-5xl max-h-[90vh] overflow-y-auto p-5 sm:p-6">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2 text-base">
+                            <PillIcon className="size-4 text-primary" />
+                            Patient Dispensary — {lead.name}
+                        </DialogTitle>
+                        <DialogDescription className="text-xs">
+                            Locked to patient #{lead.id}. Previously dispensed medicines (if any) are automatically pre-filled for quick repeat dispensing.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    {isDispensaryOpen && (
+                        <PatientDispenseForm
+                            compact
+                            items={dispensaryItems}
+                            doctors={dispensaryDoctors}
+                            lockedPatient={{
+                                id: lead.id,
+                                name: lead.name,
+                                phone: lead.phone,
+                                doctor: lead.doctor,
+                                service: lead.service,
+                            }}
+                            initialDoctorId={resolvedLeadDoctorId}
+                            initialCartLines={prefillDispensary.lines}
+                            prefillSourceReceipt={prefillDispensary.sourceReceipt}
+                            previewEndpoint={previewFefoForLead.url({
+                                id: lead.id,
+                            })}
+                            dispenseEndpoint={storeForLead.url({
+                                id: lead.id,
+                            })}
+                            onSuccess={() => {
+                                setIsDispensaryOpen(false);
+                                router.reload();
+                            }}
+                        />
+                    )}
                 </DialogContent>
             </Dialog>
         </Layout>

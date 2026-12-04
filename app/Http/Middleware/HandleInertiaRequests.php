@@ -48,6 +48,7 @@ class HandleInertiaRequests extends Middleware
                     'name' => $user->name,
                     'email' => $user->email,
                     'role' => $user->role ?? 'doctor',
+                    'is_active' => (bool) ($user->is_active ?? true),
                 ] : null,
                 'doctor' => $doctor ? [
                     'id' => $doctor->id,
@@ -59,7 +60,9 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
                 'role' => $user?->role ?? 'doctor',
             ],
-            'clinicDoctors' => Doctor::active()->get(['id', 'name', 'specialty', 'consultation_fee', 'room']),
+            'clinicDoctors' => ($user && $user->isInventoryUser())
+                ? []
+                : Doctor::active()->get(['id', 'name', 'specialty', 'consultation_fee', 'room']),
         ];
     }
 }

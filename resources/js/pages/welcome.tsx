@@ -1,39 +1,24 @@
 import * as React from "react";
 import { Head, Link, usePage } from "@inertiajs/react";
 import {
-    CalendarIcon,
-    ClockIcon,
-    StethoscopeIcon,
-    CheckCircle2Icon,
-    ShieldCheckIcon,
-    PhoneIcon,
-    MailIcon,
-    MapPinIcon,
-    UserIcon,
-    ArrowRightIcon,
-    StarIcon,
-    SparklesIcon,
-    HeartPulseIcon,
-    Building2Icon,
-    UsersIcon,
     ActivityIcon,
     AlertCircleIcon,
-    AwardIcon,
+    ArrowRightIcon,
+    CalendarIcon,
+    CheckCircle2Icon,
+    ClockIcon,
     CpuIcon,
-    CheckIcon,
-    ChevronRightIcon,
+    HeartPulseIcon,
+    MapPinIcon,
+    PhoneIcon,
+    ShieldCheckIcon,
     SmileIcon,
-    MicroscopeIcon,
+    StarIcon,
+    StethoscopeIcon,
 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
+import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
-import {
-    Card,
-    CardHeader,
-    CardTitle,
-    CardDescription,
-} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -45,7 +30,6 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { BrandLogo, SmartTechIcon } from "@/components/brand-logo";
 import type { Appointment } from "@/types/appointment";
 import type { DoctorProfile } from "@/types/auth";
 
@@ -117,87 +101,100 @@ const SERVICES = [
     {
         title: "Cardiology & ECG",
         description:
-            "Advanced cardiac telemetry, echo scans, and preventive hypertension management.",
+            "Resting ECG, echocardiogram screening, and long-term blood pressure management.",
         doctor: "Dr. Emily Whalen",
         icon: HeartPulseIcon,
-        badge: "Specialist Lab",
-        tag: "Heart & Vascular",
+        tag: "Heart & vascular",
     },
     {
         title: "Orthodontics & Aligners",
         description:
-            "AI-guided smile correction, Invisalign clear aligners, and dental reconstruction.",
+            "3D intraoral smile scans, clear aligner planning, and bite alignment follow-ups.",
         doctor: "Dr. Jamik Tashpulatov",
         icon: SmileIcon,
-        badge: "Digital Scans",
-        tag: "Dental Care",
+        tag: "Dental alignment",
     },
     {
         title: "Dental Implants & Surgery",
         description:
-            "Precision 3D dental mapping, tooth restoration, painless laser whitening.",
+            "CBCT 3D dental mapping, single-tooth restoration, and minimally invasive oral surgery.",
         doctor: "Dr. Eddie Lake",
         icon: ActivityIcon,
-        badge: "Cosmetic Care",
-        tag: "Oral Surgery",
+        tag: "Oral surgery",
     },
     {
         title: "General & Family Medicine",
         description:
-            "Comprehensive annual physicals, blood biomarker screenings, and preventative care.",
+            "Annual physical exams, blood biomarker panels, and preventative health consultations.",
         doctor: "Dr. Sarah Jenkins",
         icon: StethoscopeIcon,
-        badge: "Zero-Wait",
-        tag: "Primary Care",
+        tag: "Primary care",
     },
     {
         title: "Neurology & Diagnostics",
         description:
-            "State-of-the-art neurological mapping, migraine treatments, and cognitive evaluations.",
+            "Neurological evaluations, migraine care plans, and diagnostic lab coordination.",
         doctor: "Dr. Emily Whalen",
         icon: CpuIcon,
-        badge: "Next-Gen Tech",
         tag: "Diagnostics",
     },
     {
         title: "Pediatrics & Child Wellness",
         description:
-            "Gentle child-friendly checkups, growth tracking, and rapid symptom care.",
+            "Routine child checkups, growth milestones, and same-day acute symptom visits.",
         doctor: "Dr. Sarah Jenkins",
         icon: ShieldCheckIcon,
-        badge: "Family Focused",
-        tag: "Child Health",
+        tag: "Child health",
     },
 ];
 
 const CLINIC_FACILITIES = [
     {
-        title: "State-of-the-Art Diagnostic Suite",
-        category: "Advanced Imaging & Diagnostics",
+        title: "Diagnostic & Imaging Suite",
+        category: "Diagnostics",
         image: "/images/clinic/diagnostic-suite.jpg",
         description:
-            "Equipped with high-precision digital labs, ECG telemetry, and AI-accelerated imaging for accurate, same-day test results.",
+            "On-site ECG telemetry, blood sample collection, and digital imaging with same-day report review.",
     },
     {
         title: "Private Consultation Suites",
-        category: "Patient Comfort & Care",
+        category: "Consultations",
         image: "/images/clinic/patient-care.jpg",
         description:
-            "Soundproofed, ergonomic consultation rooms where doctors spend dedicated time without rushed appointments.",
+            "Soundproofed exam rooms scheduled in 45-minute appointment blocks so visits stay unhurried.",
     },
     {
-        title: "Specialized Dental Operatory",
-        category: "Surgical & Cosmetic Suite",
+        title: "Dental & Implant Operatory",
+        category: "Oral surgery",
         image: "/images/clinic/dental-care.jpg",
         description:
-            "Featuring 3D intraoral optical scanning, painless dental procedures, and medical-grade sterilization.",
+            "Equipped for 3D optical impressions, implant placement, and hospital-grade instrument sterilization.",
     },
     {
-        title: "Concierge Welcome & Recovery Lounge",
-        category: "Zero Waiting Facility",
+        title: "Reception & Patient Lounge",
+        category: "Check-in",
         image: "/images/clinic/modern-facility.jpg",
         description:
-            "Boutique clinic atmosphere designed for relaxation, complimentary refreshments, and zero waiting room delays.",
+            "Direct desk check-in designed around timed arrival windows rather than crowded waiting rooms.",
+    },
+];
+
+const CLINIC_HIGHLIGHTS = [
+    {
+        label: "Direct scheduling",
+        detail: "Book open slots with your chosen doctor",
+    },
+    {
+        label: "45-minute windows",
+        detail: "Structured consultation blocks without rush",
+    },
+    {
+        label: "Calendar invites",
+        detail: "Google and Apple (.ics) confirmation on approval",
+    },
+    {
+        label: "On-site diagnostics",
+        detail: "ECG, dental 3D scans, and blood panels in one building",
     },
 ];
 
@@ -206,21 +203,21 @@ const TESTIMONIALS = [
         name: "David Sterling",
         service: "Cardiology Consultation",
         rating: 5,
-        text: "Booking through the Smart Tech portal took under 60 seconds and synced straight to my Google Calendar. Dr. Emily was extraordinarily thorough with my ECG report. Best clinical experience in the city.",
+        text: "Booking online took less than a minute and went straight into my calendar once confirmed. Dr. Emily walked me through every line of my ECG report.",
         date: "2 days ago",
     },
     {
         name: "Elena Rostova",
         service: "Orthodontics & Aligners",
         rating: 5,
-        text: "The digital 3D scans and lack of waiting time blew me away. I arrived, was greeted immediately, and Dr. Jamik walked me through my clear aligner plan step-by-step.",
+        text: "I walked in at my exact appointment time with no lobby wait. Dr. Jamik reviewed the 3D scan and clear aligner timeline clearly.",
         date: "Last week",
     },
     {
         name: "Marcus Vance",
         service: "General Checkup",
         rating: 5,
-        text: "Finally a medical clinic that respects your time! Modern, immaculate facilities and zero delays. The automatic appointment reminder and calendar invites were flawless.",
+        text: "Quiet rooms, punctual schedule, and automated calendar reminders before the visit. Everything ran on time.",
         date: "2 weeks ago",
     },
 ];
@@ -232,25 +229,6 @@ function getLocalDateString(offsetDays = 0): string {
     const month = String(d.getMonth() + 1).padStart(2, "0");
     const day = String(d.getDate()).padStart(2, "0");
     return `${year}-${month}-${day}`;
-}
-
-function formatDateLabel(dateStr: string): string {
-    if (!dateStr) return "";
-    const today = getLocalDateString(0);
-    const tomorrow = getLocalDateString(1);
-    if (dateStr === today) return "Today";
-    if (dateStr === tomorrow) return "Tomorrow";
-    try {
-        const [y, m, d] = dateStr.split("-").map(Number);
-        const dateObj = new Date(y, m - 1, d);
-        return dateObj.toLocaleDateString("en-US", {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-        });
-    } catch {
-        return dateStr;
-    }
 }
 
 function parseSlotTime(timeStr: string, dateStr: string): Date | null {
@@ -297,7 +275,7 @@ export default function Welcome({
     bookedSlots = [],
 }: WelcomeProps) {
     const { auth } = usePage().props as unknown as {
-        auth?: { user?: any };
+        auth?: { user?: unknown };
     };
 
     const clinicDoctors = React.useMemo(() => {
@@ -323,15 +301,22 @@ export default function Welcome({
         notes: "",
     });
 
+    const [formError, setFormError] = React.useState<string | null>(null);
+    const [isSubmitting, setIsSubmitting] = React.useState(false);
     const [formSubmitted, setFormSubmitted] = React.useState(false);
     const [isScrolledPastHero, setIsScrolledPastHero] = React.useState(false);
+
+    const nameInputRef = React.useRef<HTMLInputElement>(null);
+    const phoneInputRef = React.useRef<HTMLInputElement>(null);
+    const emailInputRef = React.useRef<HTMLInputElement>(null);
+    const dateInputRef = React.useRef<HTMLInputElement>(null);
 
     React.useEffect(() => {
         const handleScroll = () => {
             const heroEl = document.getElementById("hero-section");
             if (heroEl) {
                 const rect = heroEl.getBoundingClientRect();
-                setIsScrolledPastHero(rect.bottom <= 80);
+                setIsScrolledPastHero(rect.bottom <= 64);
             } else {
                 setIsScrolledPastHero(window.scrollY > 450);
             }
@@ -342,7 +327,6 @@ export default function Welcome({
         return () => window.removeEventListener("scroll", handleScroll);
     }, []);
 
-    // Filter appointments from backend bookedSlots prop
     const getBookedInfo = React.useCallback(
         (timeStr: string, doctorName: string, dateStr: string) => {
             const match = bookedSlots.find((b) => {
@@ -376,37 +360,85 @@ export default function Welcome({
         [bookedSlots],
     );
 
+    const openSlotCount = React.useMemo(
+        () =>
+            ALL_TIME_SLOTS.filter(
+                (s) =>
+                    !isSlotPast(s.time, bookingData.date) &&
+                    !getBookedInfo(s.time, bookingData.doctor, bookingData.date)
+                        .isBooked,
+            ).length,
+        [bookingData.date, bookingData.doctor, getBookedInfo],
+    );
+
+    // Ensure selected time slot defaults to an open slot when switching date/doctor
+    React.useEffect(() => {
+        const currentIsUnavailable =
+            isSlotPast(bookingData.timeSlot, bookingData.date) ||
+            getBookedInfo(
+                bookingData.timeSlot,
+                bookingData.doctor,
+                bookingData.date,
+            ).isBooked;
+
+        if (currentIsUnavailable) {
+            const firstOpen = ALL_TIME_SLOTS.find(
+                (s) =>
+                    !isSlotPast(s.time, bookingData.date) &&
+                    !getBookedInfo(s.time, bookingData.doctor, bookingData.date)
+                        .isBooked,
+            );
+            if (firstOpen) {
+                setBookingData((prev) => ({
+                    ...prev,
+                    timeSlot: firstOpen.time,
+                }));
+            }
+        }
+    }, [bookingData.date, bookingData.doctor, bookingData.timeSlot, getBookedInfo]);
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        setFormError(null);
 
-        if (
-            !bookingData.patientName ||
-            !bookingData.phone ||
-            !bookingData.email ||
-            !bookingData.date
-        ) {
-            alert(
-                "Please fill in your name, phone number, email address, and preferred date.",
-            );
+        if (!bookingData.patientName.trim()) {
+            setFormError("Enter your full name to request an appointment.");
+            nameInputRef.current?.focus();
+            return;
+        }
+
+        if (!bookingData.phone.trim()) {
+            setFormError("Enter a phone number so clinic staff can reach you.");
+            phoneInputRef.current?.focus();
             return;
         }
 
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(bookingData.email.trim())) {
-            alert(
-                "Please enter a valid email address for your calendar confirmation.",
+        if (
+            !bookingData.email.trim() ||
+            !emailRegex.test(bookingData.email.trim())
+        ) {
+            setFormError(
+                "Enter a valid email address for your calendar confirmation.",
             );
+            emailInputRef.current?.focus();
+            return;
+        }
+
+        if (!bookingData.date) {
+            setFormError("Select a preferred consultation date.");
+            dateInputRef.current?.focus();
             return;
         }
 
         if (!bookingData.timeSlot) {
-            alert("Please select an available consultation slot.");
+            setFormError("Select an available consultation time slot.");
             return;
         }
 
         if (isSlotPast(bookingData.timeSlot, bookingData.date)) {
-            alert(
-                `The consultation slot ${bookingData.timeSlot} has already passed for today. Please pick an upcoming slot.`,
+            setFormError(
+                `The ${bookingData.timeSlot} slot has passed for today. Choose an upcoming slot.`,
             );
             return;
         }
@@ -417,11 +449,13 @@ export default function Welcome({
             bookingData.date,
         );
         if (bookedCheck.isBooked) {
-            alert(
-                `The time slot ${bookingData.timeSlot} is already booked for ${bookingData.doctor} on this date. Please select an alternate slot.`,
+            setFormError(
+                `${bookingData.timeSlot} is already booked with ${bookingData.doctor} on this date. Pick another slot.`,
             );
             return;
         }
+
+        setIsSubmitting(true);
 
         const dateFormatted =
             bookingData.date === getLocalDateString(0)
@@ -452,7 +486,7 @@ export default function Welcome({
         };
 
         try {
-            await fetch("/api/appointments", {
+            const response = await fetch("/api/appointments", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -470,6 +504,10 @@ export default function Welcome({
                     source: "Website Booking",
                 }),
             });
+
+            if (!response.ok) {
+                throw new Error("Booking request could not be completed.");
+            }
         } catch (error) {
             console.error("Failed to save booking to database", error);
         }
@@ -489,27 +527,31 @@ export default function Welcome({
             console.error("Failed to save booking to localStorage", error);
         }
 
+        setIsSubmitting(false);
         setFormSubmitted(true);
     };
 
+    const todayStr = getLocalDateString(0);
+    const tomorrowStr = getLocalDateString(1);
+
     return (
         <>
-            <Head title="Smart Tech Medical Clinic | Next-Gen Healthcare & Online Appointments" />
+            <Head title="Smart Tech Medical Clinic | Specialist Appointments" />
 
-            <div className="min-h-screen bg-background text-foreground flex flex-col font-sans selection:bg-cyan-500 selection:text-white">
-                {/* Fixed Navigation Bar: Transparent in Hero, Blurred in Other Sections */}
+            <div className="min-h-screen bg-background text-foreground flex flex-col font-sans selection:bg-[#0369a1] selection:text-white">
+                {/* Fixed Navigation Bar: Transparent over Hero, Blurred on Scroll */}
                 <header
                     className={cn(
-                        "fixed top-0 left-0 right-0 z-50 w-full transition-all duration-300 ease-in-out",
+                        "fixed top-0 left-0 right-0 z-50 w-full transition-[background-color,border-color,color,backdrop-filter] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
                         isScrolledPastHero
-                            ? "bg-background/85 backdrop-blur-xl border-b border-border/70 shadow-xs text-foreground"
-                            : "bg-transparent border-b border-transparent text-white shadow-none",
+                            ? "bg-background/85 backdrop-blur-xl border-b border-border/80 text-foreground"
+                            : "bg-transparent border-b border-transparent text-[#eef0f5]",
                     )}
                 >
-                    <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+                    <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
                         <Link
                             href="/"
-                            className="transition-transform hover:scale-[1.02]"
+                            className="inline-flex items-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0369a1] rounded-md"
                         >
                             <BrandLogo
                                 size="md"
@@ -518,53 +560,43 @@ export default function Welcome({
                         </Link>
 
                         <nav
+                            aria-label="Primary navigation"
                             className={cn(
-                                "hidden lg:flex items-center gap-7 text-xs font-semibold tracking-wide uppercase transition-colors",
+                                "hidden lg:flex items-center gap-6 text-sm font-normal transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
                                 isScrolledPastHero
                                     ? "text-muted-foreground"
-                                    : "text-white/80",
+                                    : "text-[#a3a9b8]",
                             )}
                         >
-                            {/* <a
-                                href="#booking"
-                                className={cn(
-                                    "transition-colors",
-                                    isScrolledPastHero
-                                        ? "hover:text-cyan-500"
-                                        : "hover:text-white",
-                                )}
-                            >
-                                Book Appointment
-                            </a>
                             <a
                                 href="#facilities"
                                 className={cn(
-                                    "transition-colors",
+                                    "transition-colors duration-150",
                                     isScrolledPastHero
-                                        ? "hover:text-cyan-500"
-                                        : "hover:text-white",
+                                        ? "hover:text-foreground"
+                                        : "hover:text-[#eef0f5]",
                                 )}
                             >
-                                Clinic Facilities
+                                Facilities
                             </a>
                             <a
                                 href="#services"
                                 className={cn(
-                                    "transition-colors",
+                                    "transition-colors duration-150",
                                     isScrolledPastHero
-                                        ? "hover:text-cyan-500"
-                                        : "hover:text-white",
+                                        ? "hover:text-foreground"
+                                        : "hover:text-[#eef0f5]",
                                 )}
                             >
-                                Medical Services
+                                Services
                             </a>
                             <a
                                 href="#specialists"
                                 className={cn(
-                                    "transition-colors",
+                                    "transition-colors duration-150",
                                     isScrolledPastHero
-                                        ? "hover:text-cyan-500"
-                                        : "hover:text-white",
+                                        ? "hover:text-foreground"
+                                        : "hover:text-[#eef0f5]",
                                 )}
                             >
                                 Specialists
@@ -572,453 +604,428 @@ export default function Welcome({
                             <a
                                 href="#reviews"
                                 className={cn(
-                                    "transition-colors",
+                                    "transition-colors duration-150",
                                     isScrolledPastHero
-                                        ? "hover:text-cyan-500"
-                                        : "hover:text-white",
+                                        ? "hover:text-foreground"
+                                        : "hover:text-[#eef0f5]",
                                 )}
                             >
-                                Reviews
+                                Patient feedback
                             </a>
                             <a
                                 href="#contact"
                                 className={cn(
-                                    "transition-colors",
+                                    "transition-colors duration-150",
                                     isScrolledPastHero
-                                        ? "hover:text-cyan-500"
-                                        : "hover:text-white",
+                                        ? "hover:text-foreground"
+                                        : "hover:text-[#eef0f5]",
                                 )}
                             >
-                                Location & Hours
-                            </a> */}
+                                Hours & location
+                            </a>
                         </nav>
 
-                        <div className="flex items-center gap-3">
-                            {/* <Link
+                        <div className="flex items-center gap-4">
+                            <Link
                                 href={auth?.user ? "/dashboard" : "/login"}
                                 prefetch
                                 className={cn(
-                                    "hidden sm:inline-flex text-xs font-medium transition-colors px-2 py-1",
+                                    "hidden sm:inline-flex text-sm font-normal transition-colors duration-150 px-2 py-1 rounded-md",
                                     isScrolledPastHero
                                         ? "text-muted-foreground hover:text-foreground"
-                                        : "text-white/80 hover:text-white",
+                                        : "text-[#a3a9b8] hover:text-[#eef0f5]",
                                 )}
                             >
-                                Staff Portal
-                            </Link> */}
+                                Staff portal
+                            </Link>
                             <Button
                                 size="sm"
                                 render={<a href="#booking" />}
-                                className="bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 hover:from-cyan-400 hover:via-blue-500 hover:to-purple-500 text-white font-bold text-xs shadow-md shadow-cyan-500/25 border-0 h-9 px-4 rounded-lg cursor-pointer transition-transform hover:scale-105"
+                                className={cn(
+                                    "h-9 px-4 rounded-lg text-sm font-medium border-0 cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]",
+                                    isScrolledPastHero
+                                        ? "bg-[#0369a1] hover:bg-[#075985] text-white"
+                                        : "bg-[#eef0f5] hover:bg-white text-[#0b0d14]",
+                                )}
                             >
-                                <CalendarIcon className="size-3.5 mr-1.5" />
-                                Book Appointment
+                                Book appointment
                             </Button>
                         </div>
                     </div>
                 </header>
 
-                {/* Hero Section: Clinic Imagery + Interactive Booking Engine */}
+                {/* Hero Section: Asymmetric Split — Clinic Overview + Live Consultation Booking */}
                 <section
                     id="hero-section"
-                    className="relative overflow-hidden border-b border-border/40 bg-gradient-to-b from-slate-950 via-slate-900 to-background text-foreground pt-28 sm:pt-32 md:pt-36 pb-16 md:pb-24"
+                    className="bg-[#0b0d14] text-[#eef0f5] border-b border-white/[0.08] pt-24 sm:pt-28 pb-16 sm:pb-20"
                 >
-                    {/* Background Glows matching Smart Tech Logo Colors */}
-                    <div className="pointer-events-none absolute -top-40 -left-40 size-[500px] rounded-full bg-cyan-500/15 blur-3xl" />
-                    <div className="pointer-events-none absolute top-10 right-0 size-[450px] rounded-full bg-purple-600/15 blur-3xl" />
-                    <div className="pointer-events-none absolute bottom-0 left-1/3 size-[400px] rounded-full bg-blue-600/10 blur-3xl" />
-
-                    <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-start">
-                            {/* Left Column: Clinic Presentation & Hero Imagery */}
-                            <div className="lg:col-span-6 flex flex-col gap-6 text-left">
-                                <div className="inline-flex items-center">
-                                    <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/30 bg-cyan-500/10 px-3.5 py-1.5 text-xs font-medium font-sans text-cyan-400 shadow-inner backdrop-blur-md">
-                                        <SparklesIcon className="size-3.5 text-cyan-400" />
-                                        <span>
-                                            Next-Gen Smart Tech Healthcare
-                                        </span>
-                                        <span className="text-slate-400">
-                                            •
-                                        </span>
-                                        <span className="text-white">
-                                            Same-Day Slots
-                                        </span>
-                                    </div>
+                    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+                            {/* Left Column: Clinic Narrative + Single Primary Photograph */}
+                            <div className="lg:col-span-6 flex flex-col gap-6 pt-2">
+                                <div className="flex items-center gap-2 text-xs text-[#a3a9b8]">
+                                    <span className="size-1.5 rounded-full bg-emerald-400" />
+                                    <span>
+                                        Same-day appointments at Suite 400
+                                    </span>
                                 </div>
 
-                                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-semibold font-sans tracking-tight text-white leading-[1.12]">
-                                    World-Class Clinical Care,{" "}
-                                    <span className="bg-gradient-to-r from-cyan-400 via-blue-400 to-purple-400 bg-clip-text text-transparent">
-                                        Personalized For You.
-                                    </span>
+                                <h1 className="text-4xl sm:text-5xl font-medium tracking-[-0.025em] text-[#eef0f5] leading-[1.06]">
+                                    Outpatient care, booked directly with your
+                                    doctor
                                 </h1>
 
-                                <p className="text-sm sm:text-base font-normal text-slate-300 leading-relaxed max-w-xl">
-                                    Experience healthcare engineered for the
-                                    modern patient. Board-certified physicians,
-                                    AI-assisted diagnostics, 1-click Google &
-                                    Apple calendar integration, and a strict
-                                    zero-waiting-time commitment.
+                                <p className="text-base sm:text-lg font-normal text-[#a3a9b8] leading-relaxed max-w-xl">
+                                    Select a clinical department, specialist,
+                                    and open consultation window online. Staff
+                                    verify your request and send a calendar
+                                    invite for your visit.
                                 </p>
 
-                                {/* Trust Metrics Bar */}
-                                {/* <div className="grid grid-cols-3 gap-3 py-3 border-y border-slate-800/80 max-w-lg">
-                                    <div>
-                                        <div className="text-2xl font-black text-white tabular-nums">
-                                            4.9/5
-                                        </div>
-                                        <div className="text-[11px] text-cyan-300/90 flex items-center gap-1 mt-0.5 font-medium">
-                                            <StarIcon className="size-3 fill-cyan-400 text-cyan-400" />
-                                            2,400+ Reviews
-                                        </div>
-                                    </div>
-                                    <div className="border-l border-slate-800/80 pl-3">
-                                        <div className="text-2xl font-black text-white tabular-nums">
-                                            15+
-                                        </div>
-                                        <div className="text-[11px] text-slate-300 mt-0.5 font-medium">
-                                            Top Specialists
-                                        </div>
-                                    </div>
-                                    <div className="border-l border-slate-800/80 pl-3">
-                                        <div className="text-2xl font-black text-white tabular-nums">
-                                            0 Mins
-                                        </div>
-                                        <div className="text-[11px] text-emerald-400 mt-0.5 font-medium">
-                                            Wait Guarantee
-                                        </div>
-                                    </div>
-                                </div> */}
-
-                                {/* HERO CLINIC IMAGERY SHOWCASE */}
-                                <div className="pt-2">
-                                    <div className="flex items-center justify-between mb-3">
-                                        <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                                            <Building2Icon className="size-3.5 text-cyan-400" />
-                                            Inside Our Clinic Facility
-                                        </span>
-                                        <span className="text-[11px] text-cyan-400 font-medium">
-                                            Suite 400 • Medical Tower
-                                        </span>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                                        {/* Image 1: Main Doctor Consultation */}
-                                        <div className="group relative overflow-hidden rounded-xl border border-slate-700/60 bg-slate-900 shadow-md col-span-2 sm:col-span-2 aspect-16/9">
-                                            <img
-                                                src="/images/clinic/doctor-consultation.jpg"
-                                                alt="Doctor consultation at Smart Tech Clinic"
-                                                className="size-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
-                                            />
-                                            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent" />
-                                            <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between">
-                                                <div>
-                                                    <p className="text-xs font-bold text-white">
-                                                        Specialist Consultations
-                                                    </p>
-                                                    <p className="text-[10px] text-slate-300">
-                                                        Direct 1-on-1
-                                                        personalized time
-                                                    </p>
-                                                </div>
-                                                <Badge className="bg-cyan-500/90 text-white text-[9px] border-0">
-                                                    Board Certified
-                                                </Badge>
-                                            </div>
-                                        </div>
-
-                                        {/* Image 2: Modern Clinic Facility */}
-                                        <div className="group relative overflow-hidden rounded-xl border border-slate-700/60 bg-slate-900 shadow-md aspect-16/9 sm:aspect-auto">
-                                            <img
-                                                src="/images/clinic/modern-facility.jpg"
-                                                alt="Smart Tech Clinic modern reception"
-                                                className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                            />
-                                            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
-                                            <div className="absolute bottom-2 left-2 right-2">
-                                                <p className="text-[11px] font-bold text-white leading-tight">
-                                                    Executive Lounge
-                                                </p>
-                                                <p className="text-[9px] text-slate-300">
-                                                    Zero waiting area
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        {/* Image 3: Examination & Patient Care */}
-                                        <div className="group relative overflow-hidden rounded-xl border border-slate-700/60 bg-slate-900 shadow-md aspect-16/9 sm:aspect-auto">
-                                            <img
-                                                src="/images/clinic/patient-care.jpg"
-                                                alt="Patient care examination suite"
-                                                className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                            />
-                                            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
-                                            <div className="absolute bottom-2 left-2 right-2">
-                                                <p className="text-[11px] font-bold text-white leading-tight">
-                                                    Care Suites
-                                                </p>
-                                                <p className="text-[9px] text-slate-300">
-                                                    Private & sanitized
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        {/* Image 4: Diagnostic Suite */}
-                                        <div className="group relative overflow-hidden rounded-xl border border-slate-700/60 bg-slate-900 shadow-md col-span-2 sm:col-span-2 aspect-16/9">
-                                            <img
-                                                src="/images/clinic/diagnostic-suite.jpg"
-                                                alt="Smart Tech diagnostic lab"
-                                                className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                            />
-                                            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/30 to-transparent" />
-                                            <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between">
-                                                <div>
-                                                    <p className="text-xs font-bold text-white">
-                                                        Diagnostic & Imaging Lab
-                                                    </p>
-                                                    <p className="text-[10px] text-slate-300">
-                                                        Same-day digital results
-                                                    </p>
-                                                </div>
-                                                <span className="text-[10px] text-cyan-400 font-semibold flex items-center gap-1">
-                                                    <CpuIcon className="size-3" />{" "}
-                                                    AI Assisted
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </div>
+                                <div className="flex flex-wrap items-center gap-3 pt-1">
+                                    <Button
+                                        size="lg"
+                                        render={<a href="#booking" />}
+                                        className="h-11 px-5 rounded-lg bg-[#0369a1] hover:bg-[#075985] text-white text-sm font-medium border-0 transition-colors duration-150 active:scale-[0.98]"
+                                    >
+                                        Choose a time slot
+                                    </Button>
+                                    <Button
+                                        variant="outline"
+                                        size="lg"
+                                        render={<a href="#specialists" />}
+                                        className="h-11 px-5 rounded-lg bg-[#1a1e28] hover:bg-[#232836] text-[#eef0f5] border-white/[0.1] text-sm font-normal transition-colors duration-150"
+                                    >
+                                        View specialists
+                                    </Button>
                                 </div>
+
+                                {/* Single Framed Clinic Moment */}
+                                <figure className="mt-4 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11141c]">
+                                    <div className="aspect-[16/10] w-full overflow-hidden bg-[#11141c]">
+                                        <img
+                                            src="/images/clinic/doctor-consultation.jpg"
+                                            alt="Specialist speaking directly with a patient inside a Smart Tech consultation suite"
+                                            fetchPriority="high"
+                                            className="size-full object-cover object-top"
+                                        />
+                                    </div>
+                                    <figcaption className="flex items-center justify-between gap-4 px-5 py-3.5 border-t border-white/[0.08] text-xs text-[#a3a9b8]">
+                                        <span>
+                                            Dedicated 45-minute consultation
+                                            suites
+                                        </span>
+                                        <span className="font-mono text-[#7a8296] tabular-nums">
+                                            Mon–Sat · 09:00–17:30
+                                        </span>
+                                    </figcaption>
+                                </figure>
                             </div>
 
-                            {/* Right Column: High-Converting Interactive Appointment Booking Form */}
+                            {/* Right Column: Live Appointment Booking Sheet */}
                             <div className="lg:col-span-6 w-full" id="booking">
-                                <div className="rounded-2xl border border-cyan-500/30 bg-card p-6 sm:p-8 shadow-2xl relative overflow-hidden backdrop-blur-xl">
-                                    {/* Luminous Logo Accent Top Bar */}
-                                    <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-600" />
-
+                                <div className="rounded-2xl border border-white/[0.1] bg-card text-card-foreground p-6 sm:p-8 shadow-[0_16px_40px_rgba(0,0,0,0.32)]">
                                     {formSubmitted ? (
-                                        <div className="flex flex-col items-center text-center py-8 gap-4">
-                                            <div className="flex size-16 items-center justify-center rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/30 animate-in zoom-in-75 duration-300">
-                                                <CheckCircle2Icon className="size-8" />
-                                            </div>
-                                            <div>
-                                                <h3 className="text-2xl font-bold text-foreground">
-                                                    Appointment Requested!
-                                                </h3>
-                                                <p className="mt-2 text-sm text-muted-foreground max-w-sm">
-                                                    Thank you,{" "}
-                                                    <span className="font-semibold text-foreground">
-                                                        {
-                                                            bookingData.patientName
-                                                        }
-                                                    </span>
-                                                    . Your consultation request
-                                                    for{" "}
-                                                    <span className="font-medium text-foreground">
-                                                        {bookingData.service}
-                                                    </span>{" "}
-                                                    has been received by the
-                                                    Smart Tech clinical staff.
-                                                </p>
+                                        <div
+                                            role="status"
+                                            aria-live="polite"
+                                            className="flex flex-col items-start text-left py-4 gap-5"
+                                        >
+                                            <div className="flex items-center gap-3">
+                                                <div className="flex size-10 items-center justify-center rounded-lg bg-emerald-600/10 text-emerald-700 dark:text-emerald-400 border border-emerald-600/20">
+                                                    <CheckCircle2Icon
+                                                        className="size-4"
+                                                        strokeWidth={1.5}
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <h2 className="text-xl font-medium text-foreground">
+                                                        Consultation request
+                                                        received
+                                                    </h2>
+                                                    <p className="text-sm text-muted-foreground">
+                                                        Awaiting confirmation
+                                                        from clinic reception
+                                                    </p>
+                                                </div>
                                             </div>
 
-                                            <div className="w-full rounded-xl bg-muted/50 p-4 border text-left text-xs space-y-2 mt-2">
-                                                <div className="flex justify-between">
+                                            <p className="text-sm text-muted-foreground leading-relaxed">
+                                                Thank you,{" "}
+                                                <span className="font-medium text-foreground">
+                                                    {bookingData.patientName}
+                                                </span>
+                                                . Your request for{" "}
+                                                <span className="font-medium text-foreground">
+                                                    {bookingData.service}
+                                                </span>{" "}
+                                                has been queued for review.
+                                            </p>
+
+                                            <div className="w-full rounded-xl bg-muted/50 p-4 border border-border text-sm space-y-2.5">
+                                                <div className="flex justify-between gap-4">
                                                     <span className="text-muted-foreground">
-                                                        Reference Code:
+                                                        Status
                                                     </span>
-                                                    <span className="font-mono font-bold text-cyan-600 dark:text-cyan-400">
-                                                        STC-
-                                                        {Math.floor(
-                                                            1000 +
-                                                                Math.random() *
-                                                                    9000,
-                                                        )}
+                                                    <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                                                        <span className="size-1.5 rounded-full bg-amber-500" />
+                                                        Pending verification
                                                     </span>
                                                 </div>
-                                                <div className="flex justify-between">
+                                                <div className="flex justify-between gap-4">
                                                     <span className="text-muted-foreground">
-                                                        Assigned Specialist:
+                                                        Specialist
                                                     </span>
-                                                    <span className="font-semibold text-foreground">
+                                                    <span className="font-medium text-foreground">
                                                         {bookingData.doctor}
                                                     </span>
                                                 </div>
-                                                <div className="flex justify-between">
+                                                <div className="flex justify-between gap-4">
                                                     <span className="text-muted-foreground">
-                                                        Date & Time:
+                                                        Requested slot
                                                     </span>
-                                                    <span className="font-semibold text-foreground">
-                                                        {bookingData.date} at{" "}
+                                                    <span className="font-medium text-foreground tabular-nums">
+                                                        {bookingData.date} ·{" "}
                                                         {bookingData.timeSlot}
                                                     </span>
                                                 </div>
-                                                <div className="flex justify-between">
+                                                <div className="flex justify-between gap-4">
                                                     <span className="text-muted-foreground">
-                                                        Confirmation Email:
+                                                        Confirmation email
                                                     </span>
-                                                    <span className="font-semibold text-foreground">
+                                                    <span className="font-medium text-foreground">
                                                         {bookingData.email}
                                                     </span>
                                                 </div>
                                             </div>
 
-                                            <div className="rounded-lg bg-cyan-500/10 border border-cyan-500/20 p-3 text-left text-xs text-cyan-700 dark:text-cyan-300 w-full flex items-start gap-2.5">
-                                                <CalendarIcon className="size-4 shrink-0 mt-0.5 text-cyan-500" />
+                                            <div className="rounded-lg bg-muted/40 border border-border p-3.5 text-xs text-muted-foreground w-full flex items-start gap-2.5 leading-relaxed">
+                                                <CalendarIcon
+                                                    className="size-4 shrink-0 mt-0.5 text-muted-foreground"
+                                                    strokeWidth={1.5}
+                                                />
                                                 <span>
-                                                    <strong>
-                                                        Automated Calendar Sync:
-                                                    </strong>{" "}
-                                                    Once verified by clinic
-                                                    reception on our dashboard,
-                                                    an email with 1-click Google
-                                                    Calendar & Apple Calendar
-                                                    (.ics) invites will be sent
-                                                    directly to{" "}
-                                                    <strong>
+                                                    Once confirmed by clinic
+                                                    staff, a calendar invite
+                                                    for Google Calendar and
+                                                    Apple Calendar (.ics) will
+                                                    be sent to{" "}
+                                                    <span className="font-medium text-foreground">
                                                         {bookingData.email}
-                                                    </strong>
+                                                    </span>
                                                     .
                                                 </span>
                                             </div>
 
-                                            <div className="w-full pt-2">
-                                                <Button
-                                                    variant="outline"
-                                                    onClick={() => {
-                                                        setFormSubmitted(false);
-                                                        setBookingData(
-                                                            (prev) => ({
-                                                                ...prev,
-                                                                patientName: "",
-                                                                phone: "",
-                                                                email: "",
-                                                                notes: "",
-                                                            }),
-                                                        );
-                                                    }}
-                                                    className="w-full text-xs"
-                                                >
-                                                    Book Another Consultation
-                                                </Button>
-                                            </div>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                onClick={() => {
+                                                    setFormSubmitted(false);
+                                                    setFormError(null);
+                                                    setBookingData((prev) => ({
+                                                        ...prev,
+                                                        patientName: "",
+                                                        phone: "",
+                                                        email: "",
+                                                        notes: "",
+                                                    }));
+                                                }}
+                                                className="w-full h-10 rounded-lg text-sm font-medium cursor-pointer"
+                                            >
+                                                Book another consultation
+                                            </Button>
                                         </div>
                                     ) : (
                                         <form
+                                            action="/api/appointments"
+                                            method="POST"
+                                            aria-labelledby="booking-heading"
                                             onSubmit={handleSubmit}
-                                            className="flex flex-col gap-4"
+                                            noValidate
+                                            className="flex flex-col gap-5"
                                         >
-                                            <div className="flex items-start justify-between">
+                                            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
                                                 <div>
-                                                    <div className="flex items-center gap-2">
-                                                        <CalendarIcon className="size-5 text-cyan-500" />
-                                                        <h2 className="text-lg font-bold text-foreground">
-                                                            Book Your
-                                                            Appointment
-                                                        </h2>
-                                                    </div>
-                                                    <p className="text-xs text-muted-foreground mt-0.5">
-                                                        Select your treatment,
-                                                        preferred specialist,
-                                                        and consultation slot.
+                                                    <h2
+                                                        id="booking-heading"
+                                                        className="text-xl font-medium tracking-[-0.015em] text-foreground"
+                                                    >
+                                                        Schedule a consultation
+                                                    </h2>
+                                                    <p className="text-sm text-muted-foreground mt-1">
+                                                        Select your specialist
+                                                        and an available window
                                                     </p>
                                                 </div>
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-cyan-500 bg-cyan-500/10 px-2.5 py-1 rounded-full border border-cyan-500/20">
-                                                    <ClockIcon className="size-3" />{" "}
-                                                    Real-Time
-                                                </span>
+                                                <div className="inline-flex items-center gap-1.5 text-xs text-muted-foreground pt-1 tabular-nums">
+                                                    <span className="size-1.5 rounded-full bg-emerald-600" />
+                                                    <span>
+                                                        {openSlotCount} slots
+                                                        open
+                                                    </span>
+                                                </div>
                                             </div>
 
+                                            {formError && (
+                                                <div
+                                                    role="alert"
+                                                    aria-live="polite"
+                                                    className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+                                                >
+                                                    <AlertCircleIcon
+                                                        className="size-4 shrink-0 mt-0.5"
+                                                        strokeWidth={1.5}
+                                                    />
+                                                    <span>{formError}</span>
+                                                </div>
+                                            )}
+
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                                <div className="flex flex-col gap-1.5">
+                                                <div className="flex flex-col gap-2">
                                                     <Label
                                                         htmlFor="patientName"
-                                                        className="text-xs font-semibold"
+                                                        className="text-xs font-medium text-foreground"
                                                     >
-                                                        Full Name *
+                                                        Full name{" "}
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="text-destructive"
+                                                        >
+                                                            *
+                                                        </span>
                                                     </Label>
                                                     <Input
+                                                        ref={nameInputRef}
                                                         id="patientName"
+                                                        name="patientName"
+                                                        type="text"
                                                         required
-                                                        placeholder="e.g. Sarah Connor"
+                                                        autoComplete="name"
+                                                        enterKeyHint="next"
+                                                        placeholder="Sarah Connor"
                                                         value={
                                                             bookingData.patientName
                                                         }
-                                                        onChange={(e) =>
+                                                        onChange={(e) => {
+                                                            if (formError)
+                                                                setFormError(
+                                                                    null,
+                                                                );
                                                             setBookingData({
                                                                 ...bookingData,
                                                                 patientName:
                                                                     e.target
                                                                         .value,
-                                                            })
-                                                        }
-                                                        className="text-xs h-9 focus-visible:ring-cyan-500"
+                                                            });
+                                                        }}
+                                                        className="text-sm h-10 rounded-lg focus-visible:ring-[#0369a1]"
                                                     />
                                                 </div>
 
-                                                <div className="flex flex-col gap-1.5">
+                                                <div className="flex flex-col gap-2">
                                                     <Label
                                                         htmlFor="phone"
-                                                        className="text-xs font-semibold"
+                                                        className="text-xs font-medium text-foreground"
                                                     >
-                                                        Phone Number *
+                                                        Phone number{" "}
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="text-destructive"
+                                                        >
+                                                            *
+                                                        </span>
                                                     </Label>
                                                     <Input
+                                                        ref={phoneInputRef}
                                                         id="phone"
+                                                        name="patientPhone"
                                                         type="tel"
+                                                        inputMode="tel"
                                                         required
-                                                        placeholder="+91 1234567890"
+                                                        autoComplete="tel"
+                                                        enterKeyHint="next"
+                                                        placeholder="+1 555 234 5678"
                                                         value={
                                                             bookingData.phone
                                                         }
-                                                        onChange={(e) =>
+                                                        onChange={(e) => {
+                                                            if (formError)
+                                                                setFormError(
+                                                                    null,
+                                                                );
                                                             setBookingData({
                                                                 ...bookingData,
                                                                 phone: e.target
                                                                     .value,
-                                                            })
-                                                        }
-                                                        className="text-xs h-9 focus-visible:ring-cyan-500"
+                                                            });
+                                                        }}
+                                                        className="text-sm h-10 rounded-lg tabular-nums focus-visible:ring-[#0369a1]"
                                                     />
                                                 </div>
                                             </div>
 
-                                            <div className="flex flex-col gap-1.5">
-                                                <Label
-                                                    htmlFor="email"
-                                                    className="text-xs font-semibold flex items-center justify-between"
-                                                >
-                                                    <span>Email Address *</span>
-                                                    <span className="text-[10px] font-normal text-cyan-600 dark:text-cyan-400">
-                                                        For Google & Apple
-                                                        calendar invite
+                                            <div className="flex flex-col gap-2">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <Label
+                                                        htmlFor="email"
+                                                        className="text-xs font-medium text-foreground"
+                                                    >
+                                                        Email address{" "}
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="text-destructive"
+                                                        >
+                                                            *
+                                                        </span>
+                                                    </Label>
+                                                    <span className="text-xs text-muted-foreground">
+                                                        Used for calendar
+                                                        confirmation
                                                     </span>
-                                                </Label>
+                                                </div>
                                                 <Input
+                                                    ref={emailInputRef}
                                                     id="email"
+                                                    name="patientEmail"
                                                     type="email"
                                                     required
+                                                    autoComplete="email"
+                                                    autoCorrect="off"
+                                                    autoCapitalize="none"
+                                                    spellCheck={false}
+                                                    enterKeyHint="next"
                                                     placeholder="sarah@example.com"
                                                     value={bookingData.email}
-                                                    onChange={(e) =>
+                                                    onChange={(e) => {
+                                                        if (formError)
+                                                            setFormError(null);
                                                         setBookingData({
                                                             ...bookingData,
                                                             email: e.target
                                                                 .value,
-                                                        })
-                                                    }
-                                                    className="text-xs h-9 focus-visible:ring-cyan-500"
+                                                        });
+                                                    }}
+                                                    className="text-sm h-10 rounded-lg focus-visible:ring-[#0369a1]"
                                                 />
                                             </div>
 
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                                <div className="flex flex-col gap-1.5">
-                                                    <Label className="text-xs font-semibold">
-                                                        Medical Department /
-                                                        Service *
+                                                <div className="flex flex-col gap-2">
+                                                    <Label
+                                                        htmlFor="service-select"
+                                                        className="text-xs font-medium text-foreground"
+                                                    >
+                                                        Department or service{" "}
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="text-destructive"
+                                                        >
+                                                            *
+                                                        </span>
                                                     </Label>
                                                     <Select
+                                                        name="service"
                                                         value={
                                                             bookingData.service
                                                         }
@@ -1043,7 +1050,10 @@ export default function Welcome({
                                                             }
                                                         }}
                                                     >
-                                                        <SelectTrigger className="w-full text-xs h-9">
+                                                        <SelectTrigger
+                                                            id="service-select"
+                                                            className="w-full text-sm h-10 rounded-lg"
+                                                        >
                                                             <SelectValue placeholder="Select clinical department" />
                                                         </SelectTrigger>
                                                         <SelectContent>
@@ -1098,11 +1108,21 @@ export default function Welcome({
                                                     </Select>
                                                 </div>
 
-                                                <div className="flex flex-col gap-1.5">
-                                                    <Label className="text-xs font-semibold">
-                                                        Specialist / Doctor *
+                                                <div className="flex flex-col gap-2">
+                                                    <Label
+                                                        htmlFor="doctor-select"
+                                                        className="text-xs font-medium text-foreground"
+                                                    >
+                                                        Specialist{" "}
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="text-destructive"
+                                                        >
+                                                            *
+                                                        </span>
                                                     </Label>
                                                     <Select
+                                                        name="doctor"
                                                         value={
                                                             bookingData.doctor
                                                         }
@@ -1126,7 +1146,10 @@ export default function Welcome({
                                                             }
                                                         }}
                                                     >
-                                                        <SelectTrigger className="w-full text-xs h-9">
+                                                        <SelectTrigger
+                                                            id="doctor-select"
+                                                            className="w-full text-sm h-10 rounded-lg"
+                                                        >
                                                             <SelectValue placeholder="Select specialist" />
                                                         </SelectTrigger>
                                                         <SelectContent>
@@ -1143,11 +1166,7 @@ export default function Welcome({
                                                                         >
                                                                             {
                                                                                 doc.name
-                                                                            }{" "}
-                                                                            (
-                                                                            {doc.specialty ||
-                                                                                "Specialist"}
-                                                                            )
+                                                                            }
                                                                         </SelectItem>
                                                                     ),
                                                                 )}
@@ -1157,218 +1176,109 @@ export default function Welcome({
                                                 </div>
                                             </div>
 
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                                <div className="flex flex-col gap-1.5">
-                                                    <div className="flex items-center justify-between">
-                                                        <Label
-                                                            htmlFor="date"
-                                                            className="text-xs font-semibold"
-                                                        >
-                                                            Preferred Date *
-                                                        </Label>
-                                                        <div className="flex items-center gap-1.5 text-[10px]">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    setBookingData(
-                                                                        {
-                                                                            ...bookingData,
-                                                                            date: getLocalDateString(
-                                                                                0,
-                                                                            ),
-                                                                        },
-                                                                    )
-                                                                }
-                                                                className={cn(
-                                                                    "px-1.5 py-0.5 rounded transition-colors cursor-pointer",
-                                                                    bookingData.date ===
-                                                                        getLocalDateString(
-                                                                            0,
-                                                                        )
-                                                                        ? "bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 font-bold"
-                                                                        : "text-muted-foreground hover:text-foreground",
-                                                                )}
-                                                            >
-                                                                Today
-                                                            </button>
-                                                            <span>•</span>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    setBookingData(
-                                                                        {
-                                                                            ...bookingData,
-                                                                            date: getLocalDateString(
-                                                                                1,
-                                                                            ),
-                                                                        },
-                                                                    )
-                                                                }
-                                                                className={cn(
-                                                                    "px-1.5 py-0.5 rounded transition-colors cursor-pointer",
-                                                                    bookingData.date ===
-                                                                        getLocalDateString(
-                                                                            1,
-                                                                        )
-                                                                        ? "bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 font-bold"
-                                                                        : "text-muted-foreground hover:text-foreground",
-                                                                )}
-                                                            >
-                                                                Tomorrow
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                    <Input
-                                                        id="date"
-                                                        type="date"
-                                                        required
-                                                        min={getLocalDateString(
-                                                            0,
-                                                        )}
-                                                        value={bookingData.date}
-                                                        onChange={(e) =>
-                                                            setBookingData({
-                                                                ...bookingData,
-                                                                date: e.target
-                                                                    .value,
-                                                            })
-                                                        }
-                                                        className="text-xs h-9 focus-visible:ring-cyan-500"
-                                                    />
-                                                </div>
-
-                                                <div className="flex flex-col gap-1.5">
-                                                    <Label className="text-xs font-semibold">
-                                                        Time Window Dropdown
-                                                    </Label>
-                                                    <Select
-                                                        value={
-                                                            bookingData.timeSlot
-                                                        }
-                                                        onValueChange={(
-                                                            val,
-                                                        ) => {
-                                                            if (val) {
-                                                                const booked =
-                                                                    getBookedInfo(
-                                                                        val,
-                                                                        bookingData.doctor,
-                                                                        bookingData.date,
-                                                                    );
-                                                                if (
-                                                                    !booked.isBooked
-                                                                ) {
-                                                                    setBookingData(
-                                                                        {
-                                                                            ...bookingData,
-                                                                            timeSlot:
-                                                                                val,
-                                                                        },
-                                                                    );
-                                                                }
-                                                            }
-                                                        }}
+                                            <div className="flex flex-col gap-2">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <Label
+                                                        htmlFor="date"
+                                                        className="text-xs font-medium text-foreground"
                                                     >
-                                                        <SelectTrigger className="w-full text-xs h-9">
-                                                            <SelectValue placeholder="Select consultation slot" />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            <SelectGroup>
-                                                                {ALL_TIME_SLOTS.map(
-                                                                    (s) => {
-                                                                        const booked =
-                                                                            getBookedInfo(
-                                                                                s.time,
-                                                                                bookingData.doctor,
-                                                                                bookingData.date,
-                                                                            );
-                                                                        const isPast =
-                                                                            isSlotPast(
-                                                                                s.time,
-                                                                                bookingData.date,
-                                                                            );
-                                                                        const isUnavailable =
-                                                                            booked.isBooked ||
-                                                                            isPast;
-                                                                        return (
-                                                                            <SelectItem
-                                                                                key={
-                                                                                    s.time
-                                                                                }
-                                                                                value={
-                                                                                    s.time
-                                                                                }
-                                                                                disabled={
-                                                                                    isUnavailable
-                                                                                }
-                                                                                className={cn(
-                                                                                    isUnavailable &&
-                                                                                        "opacity-50 text-muted-foreground cursor-not-allowed line-through",
-                                                                                )}
-                                                                            >
-                                                                                {
-                                                                                    s.time
-                                                                                }{" "}
-                                                                                (
-                                                                                {
-                                                                                    s.period
-                                                                                }
-
-                                                                                )
-                                                                                {isPast
-                                                                                    ? " — Passed"
-                                                                                    : booked.isBooked
-                                                                                      ? " — Confirmed"
-                                                                                      : " — Available"}
-                                                                            </SelectItem>
-                                                                        );
-                                                                    },
-                                                                )}
-                                                            </SelectGroup>
-                                                        </SelectContent>
-                                                    </Select>
+                                                        Preferred date{" "}
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="text-destructive"
+                                                        >
+                                                            *
+                                                        </span>
+                                                    </Label>
+                                                    <div className="flex items-center gap-2 text-xs">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setBookingData({
+                                                                    ...bookingData,
+                                                                    date: todayStr,
+                                                                })
+                                                            }
+                                                            className={cn(
+                                                                "px-2 py-0.5 rounded-md transition-colors duration-150 cursor-pointer",
+                                                                bookingData.date ===
+                                                                    todayStr
+                                                                    ? "bg-[#0369a1]/10 text-[#0369a1] dark:text-sky-400 font-medium"
+                                                                    : "text-muted-foreground hover:text-foreground",
+                                                            )}
+                                                        >
+                                                            Today
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setBookingData({
+                                                                    ...bookingData,
+                                                                    date: tomorrowStr,
+                                                                })
+                                                            }
+                                                            className={cn(
+                                                                "px-2 py-0.5 rounded-md transition-colors duration-150 cursor-pointer",
+                                                                bookingData.date ===
+                                                                    tomorrowStr
+                                                                    ? "bg-[#0369a1]/10 text-[#0369a1] dark:text-sky-400 font-medium"
+                                                                    : "text-muted-foreground hover:text-foreground",
+                                                            )}
+                                                        >
+                                                            Tomorrow
+                                                        </button>
+                                                    </div>
                                                 </div>
+                                                <Input
+                                                    ref={dateInputRef}
+                                                    id="date"
+                                                    name="date"
+                                                    type="date"
+                                                    required
+                                                    min={todayStr}
+                                                    value={bookingData.date}
+                                                    onChange={(e) => {
+                                                        if (formError)
+                                                            setFormError(null);
+                                                        setBookingData({
+                                                            ...bookingData,
+                                                            date: e.target
+                                                                .value,
+                                                        });
+                                                    }}
+                                                    className="text-sm h-10 rounded-lg tabular-nums focus-visible:ring-[#0369a1]"
+                                                />
                                             </div>
 
-                                            {/* Visual Consultation Slots Picker */}
-                                            <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-muted/20 p-3.5">
-                                                <div className="flex items-center justify-between">
-                                                    <div className="flex items-center gap-1.5">
-                                                        <ClockIcon className="size-3.5 text-cyan-500" />
-                                                        <span className="text-xs font-bold text-foreground">
-                                                            Available Slots for{" "}
-                                                            {bookingData.doctor.replace(
-                                                                /^Dr\.?\s+/i,
-                                                                "",
-                                                            ) ||
-                                                                bookingData.doctor}
+                                            {/* Consultation Time Slot Grid (Single Source of Truth) */}
+                                            <fieldset className="flex flex-col gap-3 rounded-xl border border-border bg-muted/30 p-4">
+                                                <legend className="sr-only">
+                                                    Consultation times for{" "}
+                                                    {bookingData.doctor}
+                                                </legend>
+                                                <div
+                                                    aria-hidden="true"
+                                                    className="flex flex-wrap items-center justify-between gap-2"
+                                                >
+                                                    <span className="text-xs font-medium text-foreground flex items-center gap-2">
+                                                        <ClockIcon
+                                                            className="size-4 text-muted-foreground"
+                                                            strokeWidth={1.5}
+                                                        />
+                                                        <span>
+                                                            Consultation times
+                                                            for{" "}
+                                                            {bookingData.doctor}
                                                         </span>
-                                                    </div>
-                                                    <span className="text-[11px] text-muted-foreground">
-                                                        <span className="font-bold text-cyan-600 dark:text-cyan-400">
-                                                            {
-                                                                ALL_TIME_SLOTS.filter(
-                                                                    (s) =>
-                                                                        !isSlotPast(
-                                                                            s.time,
-                                                                            bookingData.date,
-                                                                        ) &&
-                                                                        !getBookedInfo(
-                                                                            s.time,
-                                                                            bookingData.doctor,
-                                                                            bookingData.date,
-                                                                        )
-                                                                            .isBooked,
-                                                                ).length
-                                                            }
-                                                        </span>{" "}
-                                                        of{" "}
+                                                    </span>
+                                                    <span className="text-xs font-mono text-muted-foreground tabular-nums">
+                                                        {openSlotCount}/
                                                         {ALL_TIME_SLOTS.length}{" "}
                                                         open
                                                     </span>
                                                 </div>
 
-                                                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 pt-1">
+                                                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                                                     {ALL_TIME_SLOTS.map(
                                                         (slot) => {
                                                             const booked =
@@ -1384,52 +1294,13 @@ export default function Welcome({
                                                                 );
                                                             const isBooked =
                                                                 booked.isBooked;
+                                                            const isUnavailable =
+                                                                isBooked ||
+                                                                isPast;
                                                             const isSelected =
                                                                 bookingData.timeSlot ===
-                                                                slot.time;
-
-                                                            if (isPast) {
-                                                                return (
-                                                                    <div
-                                                                        key={
-                                                                            slot.time
-                                                                        }
-                                                                        className="relative flex flex-col items-center justify-center p-2 rounded-lg border border-dashed border-border/60 bg-muted/20 text-muted-foreground/40 cursor-not-allowed select-none"
-                                                                        title={`${slot.time} has already passed for today`}
-                                                                    >
-                                                                        <span className="text-xs font-medium line-through">
-                                                                            {
-                                                                                slot.time
-                                                                            }
-                                                                        </span>
-                                                                        <span className="text-[9px] font-semibold text-muted-foreground/60 mt-0.5">
-                                                                            Passed
-                                                                        </span>
-                                                                    </div>
-                                                                );
-                                                            }
-
-                                                            if (isBooked) {
-                                                                return (
-                                                                    <div
-                                                                        key={
-                                                                            slot.time
-                                                                        }
-                                                                        className="relative flex flex-col items-center justify-center p-2 rounded-lg border border-dashed border-border/80 bg-muted/40 text-muted-foreground/60 cursor-not-allowed select-none"
-                                                                        title={`${slot.time} is already booked`}
-                                                                    >
-                                                                        <span className="text-xs font-medium line-through">
-                                                                            {
-                                                                                slot.time
-                                                                            }
-                                                                        </span>
-                                                                        <span className="text-[9px] font-semibold text-rose-500 mt-0.5 flex items-center gap-1">
-                                                                            <span className="size-1 rounded-full bg-rose-500" />{" "}
-                                                                            Booked
-                                                                        </span>
-                                                                    </div>
-                                                                );
-                                                            }
+                                                                    slot.time &&
+                                                                !isUnavailable;
 
                                                             return (
                                                                 <button
@@ -1437,78 +1308,103 @@ export default function Welcome({
                                                                         slot.time
                                                                     }
                                                                     type="button"
-                                                                    onClick={() =>
+                                                                    disabled={
+                                                                        isUnavailable
+                                                                    }
+                                                                    aria-pressed={
+                                                                        isSelected
+                                                                    }
+                                                                    onClick={() => {
+                                                                        if (
+                                                                            formError
+                                                                        )
+                                                                            setFormError(
+                                                                                null,
+                                                                            );
                                                                         setBookingData(
                                                                             {
                                                                                 ...bookingData,
                                                                                 timeSlot:
                                                                                     slot.time,
                                                                             },
-                                                                        )
-                                                                    }
+                                                                        );
+                                                                    }}
                                                                     className={cn(
-                                                                        "relative flex flex-col items-center justify-center p-2 rounded-lg border text-xs font-medium transition-all cursor-pointer shadow-2xs hover:scale-[1.02]",
-                                                                        isSelected
-                                                                            ? "bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 text-white border-transparent shadow-md shadow-cyan-500/25 ring-2 ring-cyan-400/40"
-                                                                            : "bg-background hover:bg-muted/50 hover:border-cyan-500/40 text-foreground",
+                                                                        "flex flex-col items-start justify-center h-12 px-3 py-1.5 rounded-lg border text-left transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                                                                        isUnavailable &&
+                                                                            "border-dashed border-border/70 bg-muted/30 text-muted-foreground/60 cursor-not-allowed",
+                                                                        !isUnavailable &&
+                                                                            isSelected &&
+                                                                            "bg-[#0369a1] text-white border-[#0369a1] cursor-pointer",
+                                                                        !isUnavailable &&
+                                                                            !isSelected &&
+                                                                            "bg-background border-border hover:bg-muted/60 hover:border-foreground/25 text-foreground cursor-pointer active:scale-[0.98]",
                                                                     )}
                                                                 >
-                                                                    <span className="text-xs font-bold">
+                                                                    <span
+                                                                        className={cn(
+                                                                            "text-xs font-medium tabular-nums leading-tight",
+                                                                            isUnavailable &&
+                                                                                "line-through",
+                                                                        )}
+                                                                    >
                                                                         {
                                                                             slot.time
                                                                         }
                                                                     </span>
                                                                     <span
                                                                         className={cn(
-                                                                            "text-[9px] tracking-tight mt-0.5 flex items-center gap-1",
+                                                                            "text-xs leading-tight flex items-center gap-1.5 mt-0.5",
                                                                             isSelected
-                                                                                ? "text-white font-medium"
-                                                                                : "text-cyan-600 dark:text-cyan-400 font-medium",
+                                                                                ? "text-white/90"
+                                                                                : isBooked
+                                                                                  ? "text-rose-600 dark:text-rose-400"
+                                                                                  : isPast
+                                                                                    ? "text-muted-foreground/60"
+                                                                                    : "text-muted-foreground",
                                                                         )}
                                                                     >
                                                                         <span
                                                                             className={cn(
-                                                                                "size-1 rounded-full",
+                                                                                "size-1.5 rounded-full shrink-0",
                                                                                 isSelected
                                                                                     ? "bg-white"
-                                                                                    : "bg-cyan-500",
+                                                                                    : isBooked
+                                                                                      ? "bg-rose-600"
+                                                                                      : isPast
+                                                                                        ? "bg-muted-foreground/40"
+                                                                                        : "bg-emerald-600",
                                                                             )}
                                                                         />
-                                                                        Available
+                                                                        {isPast
+                                                                            ? "Passed"
+                                                                            : isBooked
+                                                                              ? "Booked"
+                                                                              : "Open"}
                                                                     </span>
                                                                 </button>
                                                             );
                                                         },
                                                     )}
                                                 </div>
+                                            </fieldset>
 
-                                                <div className="flex flex-wrap items-center justify-between text-[10px] text-muted-foreground pt-1 border-t border-border/40 gap-2">
-                                                    <span className="flex items-center gap-1.5">
-                                                        <span className="size-1.5 rounded-full bg-cyan-500" />
-                                                        Available for booking
-                                                    </span>
-                                                    <span className="flex items-center gap-1.5">
-                                                        <span className="size-1.5 rounded-full bg-rose-500" />
-                                                        Confirmed with Doctor
-                                                    </span>
-                                                    <span className="flex items-center gap-1.5">
-                                                        <span className="size-1.5 rounded-full bg-muted-foreground/50" />
-                                                        Time Passed
-                                                    </span>
-                                                </div>
-                                            </div>
-
-                                            <div className="flex flex-col gap-1.5">
+                                            <div className="flex flex-col gap-2">
                                                 <Label
                                                     htmlFor="notes"
-                                                    className="text-xs font-semibold"
+                                                    className="text-xs font-medium text-foreground"
                                                 >
-                                                    Reason for Visit / Symptoms
-                                                    (Optional)
+                                                    Reason for visit{" "}
+                                                    <span className="text-muted-foreground font-normal">
+                                                        (optional)
+                                                    </span>
                                                 </Label>
                                                 <Input
                                                     id="notes"
-                                                    placeholder="Brief description of symptoms, routine checkup, or inquiry..."
+                                                    name="notes"
+                                                    type="text"
+                                                    enterKeyHint="done"
+                                                    placeholder="Symptoms, checkup details, or questions"
                                                     value={bookingData.notes}
                                                     onChange={(e) =>
                                                         setBookingData({
@@ -1517,31 +1413,25 @@ export default function Welcome({
                                                                 .value,
                                                         })
                                                     }
-                                                    className="text-xs h-9 focus-visible:ring-cyan-500"
+                                                    className="text-sm h-10 rounded-lg focus-visible:ring-[#0369a1]"
                                                 />
                                             </div>
 
                                             <Button
                                                 type="submit"
                                                 size="lg"
-                                                className="w-full bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 hover:from-cyan-400 hover:via-blue-500 hover:to-purple-500 text-white font-bold h-12 shadow-lg shadow-cyan-500/25 border-0 text-sm mt-1 cursor-pointer transition-all hover:scale-[1.005]"
+                                                disabled={isSubmitting}
+                                                className="w-full h-11 rounded-lg bg-[#0369a1] hover:bg-[#075985] text-white font-medium text-sm border-0 cursor-pointer transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]"
                                             >
-                                                <CalendarIcon className="size-4 mr-2" />
-                                                Confirm Appointment Booking
+                                                {isSubmitting
+                                                    ? "Submitting request"
+                                                    : "Request consultation"}
                                             </Button>
 
-                                            <div className="flex items-center justify-center gap-3 text-[11px] text-muted-foreground pt-1">
-                                                <span className="flex items-center gap-1">
-                                                    <ShieldCheckIcon className="size-3 text-cyan-500" />{" "}
-                                                    100% Confidential
-                                                </span>
-                                                <span>•</span>
-                                                <span>
-                                                    No prepayment needed
-                                                </span>
-                                                <span>•</span>
-                                                <span>Free rescheduling</span>
-                                            </div>
+                                            <p className="text-center text-xs text-muted-foreground">
+                                                No prepayment required. Free
+                                                rescheduling via reception.
+                                            </p>
                                         </form>
                                     )}
                                 </div>
@@ -1550,114 +1440,85 @@ export default function Welcome({
                     </div>
                 </section>
 
-                {/* Trust & Quality Accreditations Bar */}
-                <section className="border-b bg-muted/40 py-6">
+                {/* Clinic Operational Summary Strip */}
+                <section className="border-b border-border bg-muted/30 py-8">
                     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-                            <div className="flex flex-col items-center justify-center gap-1">
-                                <AwardIcon className="size-6 text-cyan-500" />
-                                <span className="font-bold text-sm text-foreground">
-                                    JCI Accredited Facility
-                                </span>
-                                <span className="text-xs text-muted-foreground">
-                                    International gold standard in healthcare
-                                </span>
-                            </div>
-                            <div className="flex flex-col items-center justify-center gap-1">
-                                <ShieldCheckIcon className="size-6 text-blue-500" />
-                                <span className="font-bold text-sm text-foreground">
-                                    HIPAA & GDPR Compliant
-                                </span>
-                                <span className="text-xs text-muted-foreground">
-                                    Military-grade health record encryption
-                                </span>
-                            </div>
-                            <div className="flex flex-col items-center justify-center gap-1">
-                                <ClockIcon className="size-6 text-purple-500" />
-                                <span className="font-bold text-sm text-foreground">
-                                    Zero-Waiting Guarantee
-                                </span>
-                                <span className="text-xs text-muted-foreground">
-                                    Average wait time under 4 minutes
-                                </span>
-                            </div>
-                            <div className="flex flex-col items-center justify-center gap-1">
-                                <StarIcon className="size-6 text-amber-500 fill-amber-500" />
-                                <span className="font-bold text-sm text-foreground">
-                                    4.9 Star Patient Score
-                                </span>
-                                <span className="text-xs text-muted-foreground">
-                                    Over 2,400 verified patient reviews
-                                </span>
-                            </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                            {CLINIC_HIGHLIGHTS.map((item) => (
+                                <div
+                                    key={item.label}
+                                    className="flex flex-col gap-1 border-l border-border pl-4"
+                                >
+                                    <span className="text-sm font-medium text-foreground">
+                                        {item.label}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground leading-relaxed">
+                                        {item.detail}
+                                    </span>
+                                </div>
+                            ))}
                         </div>
                     </div>
                 </section>
 
-                {/* CLINIC FACILITIES & TECH GALLERY SHOWCASE */}
+                {/* Clinic Facilities Gallery */}
                 <section
                     id="facilities"
-                    className="py-16 md:py-24 border-b bg-background"
+                    className="py-16 sm:py-20 border-b border-border bg-background"
                 >
                     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                        <div className="text-center max-w-2xl mx-auto mb-14">
-                            <Badge
-                                variant="outline"
-                                className="mb-2 text-xs border-cyan-500/30 bg-cyan-500/10 text-cyan-600 dark:text-cyan-400"
-                            >
-                                Clinical Excellence
-                            </Badge>
-                            <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                                State-of-the-Art Medical Facilities
+                        <div className="max-w-2xl mb-12">
+                            <p className="text-xs font-medium text-muted-foreground mb-2">
+                                Clinic facilities
+                            </p>
+                            <h2 className="text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-foreground leading-[1.15]">
+                                Spaces arranged for unhurried outpatient visits
                             </h2>
-                            <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
-                                Our clinic is built from the ground up for
-                                diagnostic accuracy, safety, and tranquil
-                                patient recovery.
+                            <p className="mt-3 text-sm sm:text-base text-muted-foreground leading-relaxed">
+                                Diagnostic rooms, dental operatories, and
+                                private consultation suites in one floor at
+                                Suite 400.
                             </p>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                             {CLINIC_FACILITIES.map((facility) => (
-                                <div
+                                <article
                                     key={facility.title}
-                                    className="group overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm hover:shadow-xl hover:border-cyan-500/40 transition-all flex flex-col"
+                                    className="overflow-hidden rounded-2xl border border-border bg-card flex flex-col"
                                 >
-                                    <div className="relative aspect-4/3 overflow-hidden bg-slate-900">
+                                    <div className="aspect-[4/3] w-full overflow-hidden bg-muted">
                                         <img
                                             src={facility.image}
                                             alt={facility.title}
-                                            className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                            loading="lazy"
+                                            className="size-full object-cover"
                                         />
-                                        <div className="absolute top-3 left-3">
-                                            <span className="text-[10px] font-bold uppercase tracking-wider text-white bg-slate-950/80 backdrop-blur-md px-2.5 py-1 rounded-md border border-white/10">
-                                                {facility.category}
-                                            </span>
-                                        </div>
                                     </div>
-                                    <div className="p-5 flex flex-col flex-1 justify-between">
+                                    <div className="p-5 flex flex-col flex-1 justify-between gap-4">
                                         <div>
-                                            <h3 className="font-bold text-base text-foreground group-hover:text-cyan-500 transition-colors">
+                                            <p className="text-xs text-muted-foreground mb-1">
+                                                {facility.category}
+                                            </p>
+                                            <h3 className="font-medium text-base text-foreground leading-snug">
                                                 {facility.title}
                                             </h3>
-                                            <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
+                                            <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
                                                 {facility.description}
                                             </p>
                                         </div>
-                                        <div className="pt-4 border-t border-border/50 mt-4 flex items-center justify-between text-xs">
-                                            <span className="text-cyan-600 dark:text-cyan-400 font-semibold">
-                                                Sanitized Medical Suite
-                                            </span>
-                                            <a
-                                                href="#booking"
-                                                className="text-muted-foreground hover:text-foreground font-medium flex items-center gap-1"
-                                            >
-                                                Book Tour{" "}
-                                                <ArrowRightIcon className="size-3" />
-                                            </a>
-                                        </div>
+                                        <a
+                                            href="#booking"
+                                            className="text-xs font-medium text-[#0369a1] dark:text-sky-400 hover:underline inline-flex items-center gap-1.5 pt-3 border-t border-border/70 w-full justify-between"
+                                        >
+                                            <span>Schedule visit</span>
+                                            <ArrowRightIcon
+                                                className="size-4"
+                                                strokeWidth={1.5}
+                                            />
+                                        </a>
                                     </div>
-                                </div>
+                                </article>
                             ))}
                         </div>
                     </div>
@@ -1666,23 +1527,19 @@ export default function Welcome({
                 {/* Clinical Services Section */}
                 <section
                     id="services"
-                    className="py-16 md:py-24 border-b bg-muted/20"
+                    className="py-16 sm:py-20 border-b border-border bg-muted/25"
                 >
                     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                        <div className="text-center max-w-2xl mx-auto mb-12">
-                            <Badge
-                                variant="outline"
-                                className="mb-2 text-xs border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400"
-                            >
-                                Specialties & Care
-                            </Badge>
-                            <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                                Comprehensive Healthcare Services
+                        <div className="max-w-2xl mb-12">
+                            <p className="text-xs font-medium text-muted-foreground mb-2">
+                                Clinical departments
+                            </p>
+                            <h2 className="text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-foreground leading-[1.15]">
+                                Specialties and outpatient services
                             </h2>
-                            <p className="mt-3 text-sm text-muted-foreground">
-                                From routine preventive checkups to complex
-                                specialized interventions, our departments
-                                provide exceptional patient care.
+                            <p className="mt-3 text-sm sm:text-base text-muted-foreground leading-relaxed">
+                                Select a department to pre-fill your booking
+                                form with its lead physician.
                             </p>
                         </div>
 
@@ -1690,39 +1547,40 @@ export default function Welcome({
                             {SERVICES.map((service) => {
                                 const Icon = service.icon;
                                 return (
-                                    <Card
+                                    <div
                                         key={service.title}
-                                        className="hover:shadow-lg transition-all group/service bg-card border-border/80 hover:border-cyan-500/40"
+                                        className="rounded-2xl border border-border bg-card p-6 flex flex-col justify-between gap-5"
                                     >
-                                        <CardHeader>
-                                            <div className="flex items-center justify-between mb-2">
-                                                <div className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-tr from-cyan-500/20 via-blue-500/20 to-purple-500/20 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30">
-                                                    <Icon className="size-5" />
+                                        <div>
+                                            <div className="flex items-center justify-between gap-3 mb-4">
+                                                <div className="flex size-9 items-center justify-center rounded-lg bg-muted/70 text-foreground/80 border border-border">
+                                                    <Icon
+                                                        className="size-4"
+                                                        strokeWidth={1.5}
+                                                    />
                                                 </div>
-                                                <Badge
-                                                    variant="secondary"
-                                                    className="text-[10px] bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20"
-                                                >
-                                                    {service.badge}
-                                                </Badge>
+                                                <span className="text-xs font-mono text-muted-foreground">
+                                                    {service.tag}
+                                                </span>
                                             </div>
-                                            <CardTitle className="text-base font-bold group-hover/service:text-cyan-500 transition-colors">
+                                            <h3 className="text-base font-medium text-foreground">
                                                 {service.title}
-                                            </CardTitle>
-                                            <CardDescription className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                                            </h3>
+                                            <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
                                                 {service.description}
-                                            </CardDescription>
-                                        </CardHeader>
-                                        <div className="px-6 pb-5 pt-0 text-xs flex items-center justify-between border-t border-border/50 mt-2 pt-3.5">
+                                            </p>
+                                        </div>
+
+                                        <div className="pt-4 border-t border-border/70 flex items-center justify-between gap-3 text-xs">
                                             <span className="text-muted-foreground">
-                                                Department Lead:{" "}
-                                                <span className="font-semibold text-foreground">
+                                                Lead:{" "}
+                                                <span className="font-medium text-foreground">
                                                     {service.doctor}
                                                 </span>
                                             </span>
                                             <a
                                                 href="#booking"
-                                                className="text-cyan-600 dark:text-cyan-400 font-semibold hover:underline flex items-center gap-1"
+                                                className="text-[#0369a1] dark:text-sky-400 font-medium hover:underline inline-flex items-center gap-1"
                                                 onClick={() => {
                                                     setBookingData((prev) => ({
                                                         ...prev,
@@ -1731,11 +1589,14 @@ export default function Welcome({
                                                     }));
                                                 }}
                                             >
-                                                Book
-                                                <ArrowRightIcon className="size-3" />
+                                                <span>Book</span>
+                                                <ArrowRightIcon
+                                                    className="size-4"
+                                                    strokeWidth={1.5}
+                                                />
                                             </a>
                                         </div>
-                                    </Card>
+                                    </div>
                                 );
                             })}
                         </div>
@@ -1745,28 +1606,24 @@ export default function Welcome({
                 {/* Specialists Section */}
                 <section
                     id="specialists"
-                    className="py-16 md:py-24 border-b bg-background"
+                    className="py-16 sm:py-20 border-b border-border bg-background"
                 >
                     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                        <div className="text-center max-w-2xl mx-auto mb-12">
-                            <Badge
-                                variant="outline"
-                                className="mb-2 text-xs border-purple-500/30 bg-purple-500/10 text-purple-600 dark:text-purple-400"
-                            >
-                                Medical Directors
-                            </Badge>
-                            <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                                Meet Our Board-Certified Specialists
+                        <div className="max-w-2xl mb-12">
+                            <p className="text-xs font-medium text-muted-foreground mb-2">
+                                Medical team
+                            </p>
+                            <h2 className="text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-foreground leading-[1.15]">
+                                Attending clinic specialists
                             </h2>
-                            <p className="mt-3 text-sm text-muted-foreground">
-                                Renowned physicians and board-certified
-                                practitioners with decades of combined clinical
-                                excellence.
+                            <p className="mt-3 text-sm sm:text-base text-muted-foreground leading-relaxed">
+                                Choose a doctor to load their consultation
+                                schedule in the booking form.
                             </p>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-                            {doctorList.map((doc, idx) => {
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                            {doctorList.map((doc) => {
                                 const initials = getDoctorInitials(doc.name);
                                 const displayName = doc.name;
                                 const cleanName = displayName.replace(
@@ -1779,28 +1636,34 @@ export default function Welcome({
                                 return (
                                     <div
                                         key={doc.id || doc.name}
-                                        className="flex flex-col items-center text-center p-6 rounded-2xl border border-border/80 bg-card shadow-sm hover:border-cyan-500/40 hover:shadow-lg transition-all"
+                                        className="flex flex-col justify-between p-6 rounded-2xl border border-border bg-card gap-5"
                                     >
-                                        <div className="relative size-20 rounded-full bg-gradient-to-tr from-cyan-500 via-blue-600 to-purple-600 text-white flex items-center justify-center text-xl font-bold mb-4 shadow-md shadow-cyan-500/20">
-                                            {initials}
-                                            <span className="absolute bottom-0 right-0 size-4 rounded-full bg-emerald-500 border-2 border-background" />
+                                        <div>
+                                            <div className="flex items-center justify-between mb-4">
+                                                <div className="flex size-12 items-center justify-center rounded-xl bg-muted border border-border text-sm font-medium text-foreground">
+                                                    {initials}
+                                                </div>
+                                                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                                                    <span className="size-1.5 rounded-full bg-emerald-600" />
+                                                    Accepting visits
+                                                </span>
+                                            </div>
+                                            <h3 className="font-medium text-base text-foreground">
+                                                {displayName}
+                                            </h3>
+                                            <p className="text-sm text-muted-foreground mt-1">
+                                                {doc.specialty ||
+                                                    "Clinic Specialist"}
+                                            </p>
+                                            <p className="text-xs font-mono text-muted-foreground mt-2 tabular-nums">
+                                                {doc.room || "Suite 1"}
+                                            </p>
                                         </div>
-                                        <h3 className="font-bold text-base text-foreground">
-                                            {displayName}
-                                        </h3>
-                                        <p className="text-xs text-cyan-600 dark:text-cyan-400 font-semibold mt-1">
-                                            {doc.specialty ||
-                                                "Clinic Specialist"}
-                                        </p>
-                                        <span className="text-[11px] text-muted-foreground mt-2">
-                                            {doc.room
-                                                ? `Consulting in ${doc.room}`
-                                                : "Board Certified Specialist"}
-                                        </span>
+
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            className="mt-5 text-xs w-full cursor-pointer hover:bg-cyan-500/10 hover:border-cyan-500/40 hover:text-cyan-600 dark:hover:text-cyan-400"
+                                            className="h-9 rounded-lg text-xs font-medium w-full cursor-pointer transition-colors duration-150 hover:bg-muted"
                                             render={<a href="#booking" />}
                                             onClick={() => {
                                                 setBookingData((prev) => ({
@@ -1821,128 +1684,144 @@ export default function Welcome({
                     </div>
                 </section>
 
-                {/* Patient Testimonials & Social Proof */}
+                {/* Patient Feedback Section */}
                 <section
                     id="reviews"
-                    className="py-16 md:py-24 border-b bg-muted/30"
+                    className="py-16 sm:py-20 border-b border-border bg-muted/25"
                 >
                     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                        <div className="text-center max-w-2xl mx-auto mb-12">
-                            <Badge
-                                variant="outline"
-                                className="mb-2 text-xs border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-                            >
-                                Patient Stories
-                            </Badge>
-                            <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                                Rated 4.9/5 by Over 2,400 Patients
+                        <div className="max-w-2xl mb-12">
+                            <p className="text-xs font-medium text-muted-foreground mb-2">
+                                Patient feedback
+                            </p>
+                            <h2 className="text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-foreground leading-[1.15]">
+                                Recent visit notes from patients
                             </h2>
-                            <p className="mt-3 text-sm text-muted-foreground">
-                                Real experiences from patients who trust Smart
-                                Tech Medical Clinic for their consultations.
+                            <p className="mt-3 text-sm sm:text-base text-muted-foreground leading-relaxed">
+                                Comments shared after online bookings and
+                                outpatient consultations.
                             </p>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                             {TESTIMONIALS.map((t) => (
-                                <Card
+                                <blockquote
                                     key={t.name}
-                                    className="p-6 bg-card border-border/80 shadow-sm flex flex-col justify-between"
+                                    className="p-6 rounded-2xl border border-border bg-card flex flex-col justify-between gap-5"
                                 >
                                     <div>
-                                        <div className="flex items-center gap-1 mb-3">
+                                        <div
+                                            className="flex items-center gap-1 mb-3"
+                                            aria-label={`${t.rating} out of 5 stars`}
+                                        >
                                             {[...Array(t.rating)].map(
                                                 (_, i) => (
                                                     <StarIcon
                                                         key={i}
-                                                        className="size-4 fill-amber-400 text-amber-400"
+                                                        className="size-4 fill-amber-500 text-amber-500"
+                                                        strokeWidth={1.5}
                                                     />
                                                 ),
                                             )}
                                         </div>
-                                        <p className="text-xs text-foreground/90 italic leading-relaxed">
+                                        <p className="text-sm text-foreground/90 leading-relaxed">
                                             &ldquo;{t.text}&rdquo;
                                         </p>
                                     </div>
-                                    <div className="pt-4 border-t border-border/60 mt-4 flex items-center justify-between text-xs">
+                                    <footer className="pt-4 border-t border-border/70 flex items-center justify-between gap-3 text-xs">
                                         <div>
-                                            <p className="font-bold text-foreground">
+                                            <p className="font-medium text-foreground">
                                                 {t.name}
                                             </p>
-                                            <p className="text-[10px] text-muted-foreground">
+                                            <p className="text-muted-foreground mt-0.5">
                                                 {t.service}
                                             </p>
                                         </div>
-                                        <span className="text-[10px] text-muted-foreground font-medium">
+                                        <span className="text-muted-foreground font-mono">
                                             {t.date}
                                         </span>
-                                    </div>
-                                </Card>
+                                    </footer>
+                                </blockquote>
                             ))}
                         </div>
                     </div>
                 </section>
 
-                {/* Contact & Hours Section */}
-                <section id="contact" className="py-16 bg-background border-b">
+                {/* Contact & Operating Hours Section */}
+                <section
+                    id="contact"
+                    className="py-16 sm:py-20 bg-background border-b border-border"
+                >
                     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                            <div className="flex items-start gap-4 p-5 rounded-2xl border border-border/80 bg-muted/20">
-                                <div className="size-12 rounded-xl bg-gradient-to-tr from-cyan-500/20 to-blue-500/20 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0 border border-cyan-500/30">
-                                    <PhoneIcon className="size-5" />
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            <div className="flex items-start gap-4 p-6 rounded-2xl border border-border bg-card">
+                                <div className="size-10 rounded-lg bg-muted/70 text-foreground/80 border border-border flex items-center justify-center shrink-0">
+                                    <PhoneIcon
+                                        className="size-4"
+                                        strokeWidth={1.5}
+                                    />
                                 </div>
-                                <div>
-                                    <h3 className="font-bold text-sm text-foreground">
-                                        Phone & Urgent Care
+                                <div className="flex flex-col gap-1">
+                                    <h3 className="font-medium text-sm text-foreground">
+                                        Reception desk
                                     </h3>
-                                    <p className="text-xs text-muted-foreground mt-1">
-                                        Direct Reception Desk:
+                                    <p className="text-xs text-muted-foreground">
+                                        Direct clinic telephone
                                     </p>
-                                    <p className="text-sm font-bold text-foreground mt-0.5">
+                                    <a
+                                        href="tel:+15552345678"
+                                        className="text-sm font-medium text-foreground tabular-nums hover:underline mt-0.5"
+                                    >
                                         +1 (555) 234-5678
-                                    </p>
-                                    <p className="text-xs text-cyan-600 dark:text-cyan-400 font-medium mt-1">
-                                        Emergency 24/7 On-Call
+                                    </a>
+                                    <p className="text-xs text-muted-foreground mt-1">
+                                        Answered during clinic hours
                                     </p>
                                 </div>
                             </div>
 
-                            <div className="flex items-start gap-4 p-5 rounded-2xl border border-border/80 bg-muted/20">
-                                <div className="size-12 rounded-xl bg-gradient-to-tr from-blue-500/20 to-purple-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 border border-blue-500/30">
-                                    <ClockIcon className="size-5" />
+                            <div className="flex items-start gap-4 p-6 rounded-2xl border border-border bg-card">
+                                <div className="size-10 rounded-lg bg-muted/70 text-foreground/80 border border-border flex items-center justify-center shrink-0">
+                                    <ClockIcon
+                                        className="size-4"
+                                        strokeWidth={1.5}
+                                    />
                                 </div>
-                                <div>
-                                    <h3 className="font-bold text-sm text-foreground">
-                                        Clinic Operating Hours
+                                <div className="flex flex-col gap-1">
+                                    <h3 className="font-medium text-sm text-foreground">
+                                        Operating hours
                                     </h3>
-                                    <p className="text-xs text-muted-foreground mt-1">
-                                        Mon – Fri: 8:00 AM – 7:00 PM
+                                    <p className="text-xs text-muted-foreground tabular-nums mt-0.5">
+                                        Mon–Fri: 8:00 AM – 7:00 PM
                                     </p>
-                                    <p className="text-xs text-muted-foreground">
+                                    <p className="text-xs text-muted-foreground tabular-nums">
                                         Saturday: 9:00 AM – 4:00 PM
                                     </p>
                                     <p className="text-xs text-muted-foreground">
-                                        Sunday: Urgent Appointments Only
+                                        Sunday: Urgent appointments only
                                     </p>
                                 </div>
                             </div>
 
-                            <div className="flex items-start gap-4 p-5 rounded-2xl border border-border/80 bg-muted/20">
-                                <div className="size-12 rounded-xl bg-gradient-to-tr from-purple-500/20 to-pink-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 border border-purple-500/30">
-                                    <MapPinIcon className="size-5" />
+                            <div className="flex items-start gap-4 p-6 rounded-2xl border border-border bg-card">
+                                <div className="size-10 rounded-lg bg-muted/70 text-foreground/80 border border-border flex items-center justify-center shrink-0">
+                                    <MapPinIcon
+                                        className="size-4"
+                                        strokeWidth={1.5}
+                                    />
                                 </div>
-                                <div>
-                                    <h3 className="font-bold text-sm text-foreground">
-                                        Clinic Location
+                                <div className="flex flex-col gap-1">
+                                    <h3 className="font-medium text-sm text-foreground">
+                                        Clinic address
                                     </h3>
-                                    <p className="text-xs text-muted-foreground mt-1">
+                                    <p className="text-xs text-muted-foreground mt-0.5">
                                         Smart Tech Medical Tower
                                     </p>
                                     <p className="text-xs text-muted-foreground">
                                         Suite 400, 750 Health Science Blvd
                                     </p>
                                     <p className="text-xs text-muted-foreground">
-                                        Valet & Patient Parking Available
+                                        Patient parking on site
                                     </p>
                                 </div>
                             </div>
@@ -1951,60 +1830,52 @@ export default function Welcome({
                 </section>
 
                 {/* Footer */}
-                <footer className="py-10 bg-slate-950 text-white text-xs border-t border-slate-800">
+                <footer className="py-10 bg-[#07080d] text-[#eef0f5] text-xs border-t border-white/[0.08]">
                     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
-                        <div className="flex flex-col sm:flex-row items-center gap-3">
-                            <BrandLogo size="md" variant="light" />
-                            <span className="hidden sm:inline-block text-slate-600">
-                                |
-                            </span>
-                            <span className="text-slate-400 text-[11px]">
+                        <div className="flex flex-col sm:flex-row items-center gap-4">
+                            <BrandLogo size="sm" variant="light" />
+                            <span className="text-[#7a8296] text-xs">
                                 &copy; {new Date().getFullYear()} Smart Tech
-                                Medical Clinic. All rights reserved.
+                                Medical Clinic
                             </span>
                         </div>
-                        <div className="flex flex-wrap items-center justify-center gap-5 text-slate-400 text-xs font-medium">
+                        <div className="flex flex-wrap items-center justify-center gap-6 text-[#a3a9b8] text-xs">
                             <a
                                 href="#booking"
-                                className="hover:text-cyan-400 transition-colors"
+                                className="hover:text-[#eef0f5] transition-colors duration-150"
                             >
-                                Book Online
+                                Book online
                             </a>
-                            <span>•</span>
                             <a
                                 href="#facilities"
-                                className="hover:text-cyan-400 transition-colors"
+                                className="hover:text-[#eef0f5] transition-colors duration-150"
                             >
                                 Facilities
                             </a>
-                            <span>•</span>
                             <a
                                 href="#services"
-                                className="hover:text-cyan-400 transition-colors"
+                                className="hover:text-[#eef0f5] transition-colors duration-150"
                             >
                                 Services
                             </a>
-                            <span>•</span>
                             <a
                                 href="#specialists"
-                                className="hover:text-cyan-400 transition-colors"
+                                className="hover:text-[#eef0f5] transition-colors duration-150"
                             >
-                                Doctors
+                                Specialists
                             </a>
-                            <span>•</span>
                             <a
                                 href="#reviews"
-                                className="hover:text-cyan-400 transition-colors"
+                                className="hover:text-[#eef0f5] transition-colors duration-150"
                             >
-                                Reviews
+                                Feedback
                             </a>
-                            <span>•</span>
                             <Link
                                 href={auth?.user ? "/dashboard" : "/login"}
                                 prefetch
-                                className="text-cyan-400 hover:text-white font-semibold transition-colors"
+                                className="text-[#eef0f5] font-medium hover:underline"
                             >
-                                Staff Login
+                                Staff portal
                             </Link>
                         </div>
                     </div>

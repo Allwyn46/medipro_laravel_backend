@@ -24,6 +24,14 @@ class LeadFactory extends Factory
      */
     public function definition(): array
     {
+        $value = (float) fake()->randomElement([450, 1200, 1850, 2900, 3200, 4500, 6400]);
+        $paymentStatus = fake()->randomElement(['Pending', 'Partially Paid', 'Paid']);
+        $paidAmount = match ($paymentStatus) {
+            'Paid' => $value,
+            'Partially Paid' => round($value * 0.5, 2),
+            default => 0.0,
+        };
+
         return [
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
@@ -47,8 +55,9 @@ class LeadFactory extends Factory
                 'Reschedule',
             ]),
             'priority' => fake()->randomElement(['High', 'Medium', 'Low']),
-            'value' => fake()->randomElement([450, 1200, 1850, 2900, 3200, 4500, 6400]),
-            'payment_status' => fake()->randomElement(['Pending', 'Partially Paid', 'Paid']),
+            'value' => $value,
+            'paid_amount' => $paidAmount,
+            'payment_status' => $paymentStatus,
             'doctor' => fake()->randomElement([
                 'Dr. Eddie Lake',
                 'Dr. Jamik Tashpulatov',
