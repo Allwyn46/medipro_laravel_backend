@@ -5,6 +5,7 @@ import {
     BanIcon,
     BoxesIcon,
     CheckCircle2Icon,
+    ClipboardCheckIcon,
     CreditCardIcon,
     DownloadIcon,
     PillIcon,
@@ -17,6 +18,7 @@ import api from "@/lib/api";
 import { PatientDispenseForm } from "@/components/dispensary/patient-dispense-form";
 import { index as inventoryIndex } from "@/actions/App/Http/Controllers/InventoryController";
 import {
+    dispensePrescription,
     receiptPdf,
     recordPayment,
     voidTransaction,
@@ -65,8 +67,10 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 interface Props {
     items: InventoryItem[];
     doctors: DispensaryDoctorOption[];
+    pendingPrescriptions: DispenseTransaction[];
     transactions: DispenseTransaction[];
     canSupervise: boolean;
+    canFreeDispense: boolean;
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -115,10 +119,23 @@ function paymentBadge(status: string) {
 export default function DispensaryPage({
     items,
     doctors,
+    pendingPrescriptions = [],
     transactions,
     canSupervise,
+    canFreeDispense,
 }: Props) {
     const [isSubmitting, setIsSubmitting] = React.useState(false);
+
+    // Fulfill doctor prescription dialog
+    const [rxModal, setRxModal] = React.useState<DispenseTransaction | null>(
+        null,
+    );
+    const [rxPayStatus, setRxPayStatus] = React.useState<
+        "Paid" | "Partially Paid" | "Pending"
+    >("Paid");
+    const [rxPaidAmount, setRxPaidAmount] = React.useState("");
+    const [rxPayMethod, setRxPayMethod] = React.useState("Cash");
+    const [rxNotes, setRxNotes] = React.useState("");
 
     // Register filter & modals
     const [txFilter, setTxFilter] = React.useState("all");
@@ -133,6 +150,43 @@ export default function DispensaryPage({
     const [voidModalTx, setVoidModalTx] =
         React.useState<DispenseTransaction | null>(null);
     const [voidReason, setVoidReason] = React.useState("");
+
+    const openDispenseModal = (rx: DispenseTransaction) => {
+        setRxModal(rx);
+        setRxPayStatus("Paid");
+        setRxPaidAmount("");
+        setRxPayMethod("Cash");
+        setRxNotes("");
+    };
+
+    const handleDispensePrescription = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!rxModal) return;
+        setIsSubmitting(true);
+        try {
+            const payload: Record<string, unknown> = {
+                payment_status: rxPayStatus,
+                payment_method: rxPayMethod,
+                notes: rxNotes.trim() || null,
+            };
+            if (rxPayStatus === "Partially Paid") {
+                payload.paid_amount = Number(rxPaidAmount || 0);
+            }
+            const res = await api.post(
+                dispensePrescription.url({ id: rxModal.id }),
+                payload,
+            );
+            toast.success(res.data.message || "Prescription dispensed.");
+            setRxModal(null);
+            router.reload();
+        } catch (err) {
+            toast.error(
+                getErrorMessage(err, "Failed to dispense prescription."),
+            );
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
 
     const handleRecordPayment = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -213,27 +267,31 @@ export default function DispensaryPage({
                     <div>
                         <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
                             <PillIcon className="size-6 text-primary" />
-                            Dispensary Counter &amp; Internal Issue
+                            Prescription Dispensary Counter
                         </h1>
                         <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-                            Dispense medicines against patient records with separate billing, or issue clinic consumables internally via automatic FEFO batch selection.
+                            {canFreeDispense
+                                ? "Fulfill doctor prescriptions or log direct dispensary / clinic-use issues via automatic FEFO batch selection."
+                                : "Dispense doctor-prescribed medicines against patient prescriptions via automatic FEFO batch selection."}
                         </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        <Button
-                            variant="outline"
-                            render={
-                                <Link
-                                    href={inventoryIndex.url()}
-                                    className="text-xs inline-flex items-center gap-1.5"
-                                />
-                            }
-                        >
-                            <BoxesIcon className="size-3.5" />
-                            Back to Stock &amp; Batches
-                        </Button>
-                    </div>
+                    {canFreeDispense && (
+                        <div className="flex items-center gap-2">
+                            <Button
+                                variant="outline"
+                                render={
+                                    <Link
+                                        href={inventoryIndex.url()}
+                                        className="text-xs inline-flex items-center gap-1.5"
+                                    />
+                                }
+                            >
+                                <BoxesIcon className="size-3.5" />
+                                Back to Stock &amp; Batches
+                            </Button>
+                        </div>
+                    )}
                 </div>
 
                 {/* No Returns Policy Banner */}
@@ -243,20 +301,127 @@ export default function DispensaryPage({
                         <span className="font-semibold">
                             Strict No-Returns Dispensary Policy:
                         </span>{" "}
-                        Medicines cannot be returned once handed to a patient. Only an{" "}
-                        <span className="font-medium">
-                            Inventory Manager or Administrator
-                        </span>{" "}
-                        can authorize a clerical void reversal before handoff.
+                        Medicines cannot be returned once handed to a patient.
+                        {!canFreeDispense &&
+                            " Counter staff can only fulfill doctor-authored prescriptions."}
                     </div>
                 </div>
 
-                {/* Shared Checkout Form + Live FEFO Preview */}
-                <PatientDispenseForm
-                    items={items}
-                    doctors={doctors}
-                    onSuccess={() => router.reload()}
-                />
+                {/* Pending Doctor Prescriptions Queue */}
+                <Card>
+                    <CardHeader className="pb-3 flex flex-row items-center justify-between">
+                        <div>
+                            <CardTitle className="text-base flex items-center gap-2">
+                                <ClipboardCheckIcon className="size-4 text-primary" />
+                                Doctor Prescriptions Pending Dispense
+                            </CardTitle>
+                            <CardDescription className="text-xs">
+                                Medicines prescribed by doctors for patients. Click Dispense to allocate batches (FEFO) and collect payment.
+                            </CardDescription>
+                        </div>
+                        <Badge variant="outline" className="text-xs">
+                            {pendingPrescriptions.length} Pending
+                        </Badge>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                        <div className="overflow-x-auto">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow className="text-xs bg-muted/40">
+                                        <TableHead>Rx #</TableHead>
+                                        <TableHead>Patient</TableHead>
+                                        <TableHead>Doctor</TableHead>
+                                        <TableHead>Prescribed Medicines &amp; Dosage</TableHead>
+                                        <TableHead className="text-right">Est. Total</TableHead>
+                                        <TableHead className="text-right">Action</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {pendingPrescriptions.length === 0 ? (
+                                        <TableRow>
+                                            <TableCell
+                                                colSpan={6}
+                                                className="text-center py-8 text-xs text-muted-foreground"
+                                            >
+                                                No pending doctor prescriptions waiting to be dispensed.
+                                            </TableCell>
+                                        </TableRow>
+                                    ) : (
+                                        pendingPrescriptions.map((rx) => (
+                                            <TableRow key={rx.id} className="text-xs">
+                                                <TableCell className="font-mono font-semibold whitespace-nowrap">
+                                                    <div>{rx.receipt_number}</div>
+                                                    <div className="text-[10px] font-sans font-normal text-muted-foreground">
+                                                        {rx.created_at}
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell>
+                                                    <div className="font-medium">
+                                                        {rx.patient_name || "Patient"}
+                                                    </div>
+                                                    <div className="text-[10px] text-muted-foreground">
+                                                        {rx.patient_phone || "—"}
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell className="text-muted-foreground">
+                                                    {rx.doctor_name || rx.dispensed_by_name}
+                                                </TableCell>
+                                                <TableCell className="max-w-md">
+                                                    <div className="space-y-1 text-[11px]">
+                                                        {rx.items.map((l) => (
+                                                            <div key={l.id}>
+                                                                <span className="font-medium">
+                                                                    {l.item_name}
+                                                                </span>{" "}
+                                                                <strong>
+                                                                    x{l.qty_base} {l.base_unit_name}
+                                                                </strong>
+                                                                {((l.dosage_slots &&
+                                                                    l.dosage_slots.length > 0) ||
+                                                                    l.food_timing) && (
+                                                                    <span className="ml-1.5 text-primary">
+                                                                        ·{" "}
+                                                                        {[
+                                                                            l.dosage_slots?.join(", "),
+                                                                            l.food_timing,
+                                                                        ]
+                                                                            .filter(Boolean)
+                                                                            .join(" · ")}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell className="text-right font-semibold tabular-nums">
+                                                    ₹{rx.total_amount.toFixed(2)}
+                                                </TableCell>
+                                                <TableCell className="text-right">
+                                                    <Button
+                                                        size="sm"
+                                                        className="h-7 text-xs cursor-pointer"
+                                                        onClick={() => openDispenseModal(rx)}
+                                                    >
+                                                        Dispense Prescription
+                                                    </Button>
+                                                </TableCell>
+                                            </TableRow>
+                                        ))
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                {/* Admin-only Direct / Clinic Use Checkout Form */}
+                {canFreeDispense && (
+                    <PatientDispenseForm
+                        items={items}
+                        doctors={doctors}
+                        onSuccess={() => router.reload()}
+                    />
+                )}
 
                 {/* Dispensary & Internal Issue Register */}
                 <Card>
@@ -264,10 +429,10 @@ export default function DispensaryPage({
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div>
                                 <CardTitle className="text-base">
-                                    Dispensary Receipts &amp; Clinic Use Register
+                                    Dispensary Receipts Register
                                 </CardTitle>
                                 <CardDescription className="text-xs">
-                                    Separate billing records from clinic consultations. Download PDF receipts, collect due balances, or perform supervisor voids.
+                                    Completed medicine issues billed separately from consultations. Download PDF receipts or collect due balances.
                                 </CardDescription>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
@@ -298,12 +463,14 @@ export default function DispensaryPage({
                                         >
                                             Patient
                                         </TabsTrigger>
-                                        <TabsTrigger
-                                            value="clinic"
-                                            className="text-[11px] px-2.5"
-                                        >
-                                            Clinic Use
-                                        </TabsTrigger>
+                                        {canFreeDispense && (
+                                            <TabsTrigger
+                                                value="clinic"
+                                                className="text-[11px] px-2.5"
+                                            >
+                                                Clinic Use
+                                            </TabsTrigger>
+                                        )}
                                         <TabsTrigger
                                             value="due"
                                             className="text-[11px] px-2.5"
@@ -491,7 +658,8 @@ export default function DispensaryPage({
                                                                 </Button>
                                                             )}
 
-                                                        {canSupervise &&
+                                                        {canFreeDispense &&
+                                                            canSupervise &&
                                                             tx.status ===
                                                                 "completed" && (
                                                                 <Button
@@ -518,6 +686,133 @@ export default function DispensaryPage({
                         </div>
                     </CardContent>
                 </Card>
+
+                {/* Dispense Doctor Prescription Dialog */}
+                <Dialog
+                    open={Boolean(rxModal)}
+                    onOpenChange={(open) => !open && setRxModal(null)}
+                >
+                    <DialogContent className="sm:max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle>
+                                Dispense Prescription ({rxModal?.receipt_number})
+                            </DialogTitle>
+                            <DialogDescription>
+                                Patient: {rxModal?.patient_name} — Total: ₹
+                                {rxModal?.total_amount.toFixed(2)}
+                            </DialogDescription>
+                        </DialogHeader>
+                        <form
+                            onSubmit={handleDispensePrescription}
+                            className="space-y-3"
+                        >
+                            <div className="rounded-md border p-2.5 text-xs space-y-1 bg-muted/20">
+                                {rxModal?.items.map((l) => (
+                                    <div
+                                        key={l.id}
+                                        className="flex items-center justify-between"
+                                    >
+                                        <span>
+                                            <strong>{l.item_name}</strong> x
+                                            {l.qty_base} {l.base_unit_name}
+                                        </span>
+                                        <span className="tabular-nums">
+                                            ₹{l.line_total.toFixed(2)}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                    <Label className="text-xs">Payment Status</Label>
+                                    <Select
+                                        value={rxPayStatus}
+                                        onValueChange={(v) =>
+                                            setRxPayStatus(
+                                                (v as
+                                                    | "Paid"
+                                                    | "Partially Paid"
+                                                    | "Pending") || "Paid",
+                                            )
+                                        }
+                                    >
+                                        <SelectTrigger className="w-full h-9 text-xs">
+                                            <SelectValue>{rxPayStatus}</SelectValue>
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="Paid">Paid</SelectItem>
+                                            <SelectItem value="Partially Paid">
+                                                Partially Paid
+                                            </SelectItem>
+                                            <SelectItem value="Pending">Pending</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-xs">Payment Method</Label>
+                                    <Select
+                                        value={rxPayMethod}
+                                        onValueChange={(v) =>
+                                            setRxPayMethod(v || "Cash")
+                                        }
+                                    >
+                                        <SelectTrigger className="w-full h-9 text-xs">
+                                            <SelectValue>{rxPayMethod}</SelectValue>
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="Cash">Cash</SelectItem>
+                                            <SelectItem value="UPI">UPI</SelectItem>
+                                            <SelectItem value="Card">Card</SelectItem>
+                                            <SelectItem value="Insurance">Insurance</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+                            {rxPayStatus === "Partially Paid" && (
+                                <div className="space-y-1">
+                                    <Label className="text-xs">
+                                        Amount Collected (₹)
+                                    </Label>
+                                    <Input
+                                        type="number"
+                                        step="0.01"
+                                        min={0.01}
+                                        max={rxModal?.total_amount ?? 0}
+                                        value={rxPaidAmount}
+                                        onChange={(e) =>
+                                            setRxPaidAmount(e.target.value)
+                                        }
+                                        required
+                                    />
+                                </div>
+                            )}
+                            <div className="space-y-1">
+                                <Label className="text-xs">
+                                    Counter Notes (Optional)
+                                </Label>
+                                <Input
+                                    value={rxNotes}
+                                    onChange={(e) => setRxNotes(e.target.value)}
+                                    placeholder="Optional dispensing remark"
+                                />
+                            </div>
+                            <DialogFooter>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setRxModal(null)}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button type="submit" disabled={isSubmitting}>
+                                    {isSubmitting
+                                        ? "Dispensing FEFO..."
+                                        : "Confirm & Issue Receipt"}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    </DialogContent>
+                </Dialog>
 
                 {/* Follow-up Payment Settlement Dialog */}
                 <Dialog
@@ -603,7 +898,7 @@ export default function DispensaryPage({
                     </DialogContent>
                 </Dialog>
 
-                {/* Supervisor Clerical Void Dialog */}
+                {/* Admin Clerical Void Dialog */}
                 <Dialog
                     open={Boolean(voidModalTx)}
                     onOpenChange={(open) => !open && setVoidModalTx(null)}
@@ -614,7 +909,7 @@ export default function DispensaryPage({
                                 Void Receipt ({voidModalTx?.receipt_number})
                             </DialogTitle>
                             <DialogDescription>
-                                Supervisor pre-handoff clerical void only (no patient returns). Restores stock to original batches and writes an immutable void reversal entry.
+                                Administrator clerical void (no patient returns). Restores stock to original batches and writes an immutable void reversal entry.
                             </DialogDescription>
                         </DialogHeader>
                         <form onSubmit={handleVoid} className="space-y-3">

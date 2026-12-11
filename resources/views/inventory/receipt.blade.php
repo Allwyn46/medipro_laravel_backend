@@ -171,7 +171,7 @@
                         @endif
                     </td>
                     <td>{{ $line->item?->sku ?? '' }}</td>
-                    <td>{{ $line->batch?->batch_number ?? '' }}</td>
+                    <td>{{ $line->batch?->batch_number ?? 'Pending Dispensary' }}</td>
                     <td>{{ $line->batch?->expiry_date?->format('Y-m-d') ?? 'N/A' }}</td>
                     <td class="num">{{ $line->qty_base }} {{ $line->item?->base_unit_name ?? 'unit' }}</td>
                     <td class="num">₹{{ number_format($line->unit_price_base, 2) }}</td>

@@ -61,6 +61,7 @@ class DispensaryController extends Controller
     {
         $user = $request->user();
         $canSupervise = $user && $user->canSuperviseInventory();
+        $canFreeDispense = $user && $user->isAdmin();
 
         $items = self::availableCatalogItems($this->fefoService);
 
@@ -68,8 +69,21 @@ class DispensaryController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'specialty', 'room']);
 
+        $relations = ['lead:id,name,phone', 'doctor:id,name,specialty', 'dispenser:id,name,role', 'voider:id,name', 'items.item:id,name,sku,base_unit_name', 'items.batch:id,batch_number,expiry_date'];
+
+        $pendingPrescriptions = DispenseTransaction::query()
+            ->with($relations)
+            ->where('status', 'prescribed')
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get()
+            ->map(fn (DispenseTransaction $tx): array => $this->serializeTransaction($tx))
+            ->values()
+            ->all();
+
         $transactions = DispenseTransaction::query()
-            ->with(['lead:id,name,phone', 'doctor:id,name,specialty', 'dispenser:id,name,role', 'voider:id,name', 'items.item:id,name,sku,base_unit_name', 'items.batch:id,batch_number,expiry_date'])
+            ->with($relations)
+            ->where('status', '!=', 'prescribed')
             ->orderByDesc('id')
             ->limit(100)
             ->get()
@@ -80,8 +94,10 @@ class DispensaryController extends Controller
         return Inertia::render('dispensary/index', [
             'items' => $items,
             'doctors' => $doctors,
+            'pendingPrescriptions' => $pendingPrescriptions,
             'transactions' => $transactions,
             'canSupervise' => $canSupervise,
+            'canFreeDispense' => $canFreeDispense,
         ]);
     }
 
@@ -207,34 +223,57 @@ class DispensaryController extends Controller
     }
 
     /**
-     * Issue Patient Dispense locked strictly to the specified patient lead page.
+     * Save a doctor prescription for a patient lead without deducting batch stock until counter dispense.
      */
     public function storeForLead(Request $request, int $id): JsonResponse
     {
         $lead = Lead::findOrFail($id);
         if ($request->user()?->cannot('view', $lead)) {
-            abort(403, 'Unauthorized. You do not have access to dispense for another specialist\'s patient.');
+            abort(403, 'Unauthorized. You do not have access to prescribe for another specialist\'s patient.');
         }
 
         $validated = $request->validate(array_merge([
             'doctor_id' => ['nullable', 'integer', 'exists:doctors,id'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ], $this->dispenseLineRules()));
+
+        $validated['lead_id'] = $lead->id;
+        $validated['doctor_id'] = $validated['doctor_id'] ?? $lead->doctor_id;
+
+        $prescription = $this->billingService->prescribeForLead($validated, $request->user());
+
+        return response()->json([
+            'success' => true,
+            'message' => "Prescription {$prescription->receipt_number} saved for {$lead->name}. Sent to dispensary.",
+            'transaction' => $this->serializeTransaction($prescription),
+        ], 201);
+    }
+
+    /**
+     * Dispense a pending doctor prescription via FEFO batch allocation and collect payment.
+     */
+    public function dispensePrescription(Request $request, int $id): JsonResponse
+    {
+        $prescription = DispenseTransaction::findOrFail($id);
+
+        $validated = $request->validate([
             'payment_status' => ['nullable', 'string', Rule::in(['Paid', 'Partially Paid', 'Pending'])],
             'paid_amount' => ['nullable', 'numeric', 'min:0'],
             'payment_method' => ['nullable', 'string', 'max:50'],
             'notes' => ['nullable', 'string', 'max:1000'],
-        ], $this->dispenseLineRules()));
+        ]);
 
-        $validated['type'] = 'patient_dispense';
-        $validated['lead_id'] = $lead->id;
-        $validated['doctor_id'] = $validated['doctor_id'] ?? $lead->doctor_id;
-
-        $transaction = $this->billingService->dispense($validated, $request->user());
+        $completed = $this->billingService->fulfillPrescription(
+            prescription: $prescription,
+            payload: $validated,
+            actor: $request->user(),
+        );
 
         return response()->json([
             'success' => true,
-            'message' => "Dispense receipt {$transaction->receipt_number} issued for {$lead->name}.",
-            'transaction' => $this->serializeTransaction($transaction),
-        ], 201);
+            'message' => "Prescription {$completed->receipt_number} dispensed cleanly via FEFO.",
+            'transaction' => $this->serializeTransaction($completed),
+        ]);
     }
 
     /**

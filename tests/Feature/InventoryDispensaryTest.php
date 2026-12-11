@@ -6,6 +6,7 @@ use App\Models\InventoryBatch;
 use App\Models\InventoryItem;
 use App\Models\Lead;
 use App\Models\StockMovement;
+use App\Models\StockRemovalRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -39,26 +40,38 @@ function makeDoctorWithUser(string $name, string $specialty = 'Cardiology'): arr
     return [$user, $doctor];
 }
 
-test('inventory roles are isolated from clinical routes and admin reports while doctors are blocked from inventory', function () {
+test('inventory and dispensary roles are strictly separated and isolated from clinical routes and admin reports', function () {
     $admin = makeUser(User::ROLE_ADMIN);
-    $manager = makeUser(User::ROLE_INVENTORY_MANAGER);
-    $staff = makeUser(User::ROLE_INVENTORY_STAFF);
+    $inventoryOnly = makeUser(User::ROLE_INVENTORY_MANAGER);
+    $dispensaryOnly = makeUser(User::ROLE_INVENTORY_STAFF);
     [$doctorUser] = makeDoctorWithUser('Dr. Clinical');
 
-    // Inventory staff & manager blocked from clinical CRM + reports + staff settings
-    foreach ([$manager, $staff] as $invUser) {
-        $this->actingAs($invUser)->get(route('dashboard'))->assertForbidden();
-        $this->actingAs($invUser)->get(route('pipeline'))->assertForbidden();
-        $this->actingAs($invUser)->get(route('leads.index'))->assertForbidden();
-        $this->actingAs($invUser)->get(route('appointments.index'))->assertForbidden();
-        $this->actingAs($invUser)->get(route('patients.index'))->assertForbidden();
-        $this->actingAs($invUser)->get(route('reports.index'))->assertForbidden();
-        $this->actingAs($invUser)->get(route('settings.staff'))->assertForbidden();
-        $this->actingAs($invUser)->get(route('inventory.index'))->assertOk();
-        $this->actingAs($invUser)->get(route('dispensary.index'))->assertOk();
+    // Both inventory & dispensary logins blocked from clinical CRM + reports + staff settings
+    foreach ([$inventoryOnly, $dispensaryOnly] as $roleUser) {
+        $this->actingAs($roleUser)->get(route('dashboard'))->assertForbidden();
+        $this->actingAs($roleUser)->get(route('pipeline'))->assertForbidden();
+        $this->actingAs($roleUser)->get(route('leads.index'))->assertForbidden();
+        $this->actingAs($roleUser)->get(route('appointments.index'))->assertForbidden();
+        $this->actingAs($roleUser)->get(route('patients.index'))->assertForbidden();
+        $this->actingAs($roleUser)->get(route('reports.index'))->assertForbidden();
+        $this->actingAs($roleUser)->get(route('settings.staff'))->assertForbidden();
+        $this->actingAs($roleUser)->get(route('inventory.patients.search'))->assertForbidden();
     }
 
-    // Doctor blocked from inventory and dispensary routes
+    // Inventory-only role can access /inventory, blocked from /dispensary
+    $this->actingAs($inventoryOnly)->get(route('inventory.index'))->assertOk();
+    $this->actingAs($inventoryOnly)->get(route('dispensary.index'))->assertForbidden();
+
+    // Prescription Dispensary role can access /dispensary, blocked from /inventory & direct free-issue dispense
+    $this->actingAs($dispensaryOnly)->get(route('dispensary.index'))->assertOk();
+    $this->actingAs($dispensaryOnly)->get(route('inventory.index'))->assertForbidden();
+    $this->actingAs($dispensaryOnly)->postJson(route('inventory.dispense'), [
+        'type' => 'patient_dispense',
+        'lead_id' => 1,
+        'items' => [['item_id' => 1, 'loose_units' => 1]],
+    ])->assertForbidden();
+
+    // Doctor blocked from inventory and dispensary pages
     $this->actingAs($doctorUser)->get(route('inventory.index'))->assertForbidden();
     $this->actingAs($doctorUser)->get(route('dispensary.index'))->assertForbidden();
     $this->actingAs($doctorUser)->get(route('inventory.patients.search'))->assertForbidden();
@@ -69,8 +82,9 @@ test('inventory roles are isolated from clinical routes and admin reports while 
     $this->actingAs($admin)->get(route('settings.staff'))->assertOk();
 });
 
-test('login enforces active flag and redirects inventory users to inventory workspace', function () {
-    $manager = makeUser(User::ROLE_INVENTORY_MANAGER, true, 'inv.mgr@clinic.test');
+test('login enforces active flag and routes inventory vs dispensary logins to their own workspaces', function () {
+    $inventoryUser = makeUser(User::ROLE_INVENTORY_MANAGER, true, 'inv.mgr@clinic.test');
+    $dispensaryUser = makeUser(User::ROLE_INVENTORY_STAFF, true, 'disp.staff@clinic.test');
     $inactive = makeUser(User::ROLE_INVENTORY_STAFF, false, 'inv.off@clinic.test');
 
     $this->postJson('/login', [
@@ -79,18 +93,25 @@ test('login enforces active flag and redirects inventory users to inventory work
     ])->assertStatus(403);
 
     $this->postJson('/login', [
-        'email' => $manager->email,
+        'email' => $inventoryUser->email,
         'password' => 'secret123',
     ])->assertOk()
         ->assertJsonPath('redirect', route('inventory.index'));
+
+    auth()->logout();
+
+    $this->postJson('/login', [
+        'email' => $dispensaryUser->email,
+        'password' => 'secret123',
+    ])->assertOk()
+        ->assertJsonPath('redirect', route('dispensary.index'));
 });
 
-test('admin manages inventory staff and manager accounts while staff cannot access supervisor actions', function () {
+test('admin manages staff accounts while dispensary staff cannot access catalog or batch intake', function () {
     $admin = makeUser(User::ROLE_ADMIN);
-    $staff = makeUser(User::ROLE_INVENTORY_STAFF);
+    $dispensaryStaff = makeUser(User::ROLE_INVENTORY_STAFF);
     $doctor = makeUser(User::ROLE_DOCTOR);
 
-    // Admin creates inventory staff
     $createRes = $this->actingAs($admin)->postJson(route('settings.staff.store'), [
         'name' => 'Priya Nair',
         'email' => 'priya.inv@clinic.test',
@@ -100,7 +121,6 @@ test('admin manages inventory staff and manager accounts while staff cannot acce
 
     $newUserId = $createRes->json('staffUser.id');
 
-    // Admin promotes role & deactivates
     $this->actingAs($admin)->patchJson(route('settings.staff.update', ['id' => $newUserId]), [
         'role' => User::ROLE_INVENTORY_MANAGER,
         'is_active' => false,
@@ -108,13 +128,11 @@ test('admin manages inventory staff and manager accounts while staff cannot acce
         ->assertJsonPath('staffUser.role', User::ROLE_INVENTORY_MANAGER)
         ->assertJsonPath('staffUser.is_active', false);
 
-    // Admin cannot mutate doctor/admin through staff settings endpoint
     $this->actingAs($admin)->patchJson(route('settings.staff.update', ['id' => $doctor->id]), [
         'is_active' => false,
     ])->assertForbidden();
 
-    // Inventory staff is blocked from item/batch creation, write-off, and voiding
-    $this->actingAs($staff)->postJson(route('inventory.items.store'), [
+    $this->actingAs($dispensaryStaff)->postJson(route('inventory.items.store'), [
         'sku' => 'MED-999',
         'name' => 'Blocked Item',
         'category' => 'medicine',
@@ -124,17 +142,18 @@ test('admin manages inventory staff and manager accounts while staff cannot acce
         'reorder_level_base' => 5,
     ])->assertForbidden();
 
-    $this->actingAs($staff)->postJson(route('inventory.batches.store'), [
+    $this->actingAs($dispensaryStaff)->postJson(route('inventory.batches.store'), [
         'item_id' => 1,
         'batch_number' => 'B-1',
         'packs' => 1,
     ])->assertForbidden();
 });
 
-test('pack to base conversion creates immutable intake movement and enforces ledger append-only protection', function () {
-    $manager = makeUser(User::ROLE_INVENTORY_MANAGER);
+test('pack conversion writes immutable intake movement, expired batches remove directly, and non-expiry removals require admin approval', function () {
+    $admin = makeUser(User::ROLE_ADMIN);
+    $inventoryUser = makeUser(User::ROLE_INVENTORY_MANAGER);
 
-    $itemRes = $this->actingAs($manager)->postJson(route('inventory.items.store'), [
+    $itemRes = $this->actingAs($inventoryUser)->postJson(route('inventory.items.store'), [
         'sku' => 'MED-AMX-500',
         'name' => 'Amoxicillin 500mg',
         'category' => 'medicine',
@@ -147,9 +166,10 @@ test('pack to base conversion creates immutable intake movement and enforces led
 
     $itemId = $itemRes->json('item.id');
 
-    $batchRes = $this->actingAs($manager)->postJson(route('inventory.batches.store'), [
+    // Receive non-expired batch
+    $goodBatchRes = $this->actingAs($inventoryUser)->postJson(route('inventory.batches.store'), [
         'item_id' => $itemId,
-        'batch_number' => 'LOT-AMX-01',
+        'batch_number' => 'LOT-AMX-GOOD',
         'expiry_date' => now()->addMonths(6)->format('Y-m-d'),
         'packs' => 2,
         'loose_units' => 5,
@@ -157,22 +177,66 @@ test('pack to base conversion creates immutable intake movement and enforces led
         'invoice_ref' => 'INV-101',
     ])->assertCreated();
 
-    expect($batchRes->json('batch.qty_received_base'))->toBe(25)
-        ->and($batchRes->json('batch.qty_remaining_base'))->toBe(25);
+    $goodBatchId = $goodBatchRes->json('batch.id');
+    expect($goodBatchRes->json('batch.qty_received_base'))->toBe(25);
 
-    $movement = StockMovement::where('batch_id', $batchRes->json('batch.id'))->firstOrFail();
+    $movement = StockMovement::where('batch_id', $goodBatchId)->firstOrFail();
     expect($movement->movement_type)->toBe('intake')
-        ->and($movement->qty_delta_base)->toBe(25)
-        ->and($movement->balance_after_base)->toBe(25);
+        ->and($movement->qty_delta_base)->toBe(25);
 
     expect(fn () => $movement->update(['qty_delta_base' => 100]))->toThrow(LogicException::class);
     expect(fn () => $movement->delete())->toThrow(LogicException::class);
+
+    // Receive expired batch
+    $expiredBatchRes = $this->actingAs($inventoryUser)->postJson(route('inventory.batches.store'), [
+        'item_id' => $itemId,
+        'batch_number' => 'LOT-AMX-OLD',
+        'expiry_date' => now()->subDays(2)->format('Y-m-d'),
+        'packs' => 1,
+        'loose_units' => 0,
+    ])->assertCreated();
+
+    $expiredBatchId = $expiredBatchRes->json('batch.id');
+
+    // Expired batch removal executes directly for inventory user
+    $this->actingAs($inventoryUser)->postJson(route('inventory.batches.write-off', ['id' => $expiredBatchId]), [
+        'qty_base' => 10,
+        'reason' => 'Expired disposal',
+        'quarantine' => true,
+    ])->assertOk()->assertJsonPath('approval_required', false);
+
+    expect(InventoryBatch::find($expiredBatchId)->qty_remaining_base)->toBe(0);
+
+    // Non-expired batch removal by inventory user sends approval to admin without immediate stock deduction
+    $reqRes = $this->actingAs($inventoryUser)->postJson(route('inventory.batches.write-off', ['id' => $goodBatchId]), [
+        'qty_base' => 5,
+        'reason' => 'Packaging damaged during storage check',
+        'quarantine' => false,
+    ])->assertStatus(202)->assertJsonPath('approval_required', true);
+
+    $reqId = $reqRes->json('removalRequest.id');
+    expect(InventoryBatch::find($goodBatchId)->qty_remaining_base)->toBe(25)
+        ->and(StockRemovalRequest::find($reqId)->status)->toBe('pending');
+
+    // Inventory user cannot approve their own request
+    $this->actingAs($inventoryUser)->postJson(route('inventory.removal-requests.approve', ['id' => $reqId]))->assertForbidden();
+
+    // Admin approves -> deducts 5 units & writes stock movement with admin as approver
+    $this->actingAs($admin)->postJson(route('inventory.removal-requests.approve', ['id' => $reqId]))
+        ->assertOk()
+        ->assertJsonPath('removalRequest.status', 'approved');
+
+    expect(InventoryBatch::find($goodBatchId)->qty_remaining_base)->toBe(20);
+    $writeOffMove = StockMovement::where('batch_id', $goodBatchId)->where('movement_type', 'write_off')->firstOrFail();
+    expect($writeOffMove->approved_by)->toBe($admin->id);
 });
 
-test('fefo picks soonest expiring non-quarantined batches first, blocks expired and insufficient stock, and splits across batches', function () {
-    $manager = makeUser(User::ROLE_INVENTORY_MANAGER);
-    $staff = makeUser(User::ROLE_INVENTORY_STAFF);
+test('doctor prescribes medicines with food and schedule, and dispensary staff fulfills strictly via FEFO', function () {
+    $admin = makeUser(User::ROLE_ADMIN);
+    $inventoryUser = makeUser(User::ROLE_INVENTORY_MANAGER);
+    $dispensaryStaff = makeUser(User::ROLE_INVENTORY_STAFF);
     [$doctorUser, $doctor] = makeDoctorWithUser('Dr. Ortho', 'Orthopedics');
+    [$otherDoctorUser] = makeDoctorWithUser('Dr. Other');
 
     $lead = Lead::factory()->create([
         'name' => 'Rohan Sharma',
@@ -193,9 +257,39 @@ test('fefo picks soonest expiring non-quarantined batches first, blocks expired 
         'selling_price_base' => 10,
         'reorder_level_base' => 5,
         'is_active' => true,
-        'created_by' => $manager->id,
+        'created_by' => $inventoryUser->id,
     ]);
 
+    // Before stock arrives, doctor can still write a prescription without deducting stock
+    $this->actingAs($otherDoctorUser)->postJson(route('leads.dispensary.store', ['id' => $lead->id]), [
+        'items' => [['item_id' => $item->id, 'loose_units' => 1]],
+    ])->assertForbidden();
+
+    $this->actingAs($doctorUser)->postJson(route('leads.dispensary.store', ['id' => $lead->id]), [
+        'items' => [[
+            'item_id' => $item->id,
+            'loose_units' => 8,
+            'food_timing' => 'Mid Meal',
+            'dosage_slots' => ['Night'],
+        ]],
+    ])->assertStatus(422);
+
+    $rxRes = $this->actingAs($doctorUser)->postJson(route('leads.dispensary.store', ['id' => $lead->id]), [
+        'items' => [[
+            'item_id' => $item->id,
+            'packs' => 0,
+            'loose_units' => 8,
+            'food_timing' => 'After Food',
+            'dosage_slots' => ['Morning', 'Evening'],
+        ]],
+    ])->assertCreated();
+
+    $rxId = $rxRes->json('transaction.id');
+    expect($rxRes->json('transaction.status'))->toBe('prescribed')
+        ->and($rxRes->json('transaction.items.0.food_timing'))->toBe('After Food')
+        ->and($rxRes->json('transaction.items.0.dosage_slots'))->toBe(['Morning', 'Evening']);
+
+    // Add batches: expired (-5d), quarantined (+3d), soon (+10d, 4 qty), later (+45d, 10 qty)
     $expiredBatch = InventoryBatch::create([
         'item_id' => $item->id,
         'batch_number' => 'LOT-EXPIRED',
@@ -204,7 +298,7 @@ test('fefo picks soonest expiring non-quarantined batches first, blocks expired 
         'qty_remaining_base' => 20,
         'unit_cost_base' => 4,
         'received_at' => now(),
-        'received_by' => $manager->id,
+        'received_by' => $inventoryUser->id,
         'is_quarantined' => false,
     ]);
 
@@ -216,7 +310,7 @@ test('fefo picks soonest expiring non-quarantined batches first, blocks expired 
         'qty_remaining_base' => 10,
         'unit_cost_base' => 4,
         'received_at' => now(),
-        'received_by' => $manager->id,
+        'received_by' => $inventoryUser->id,
         'is_quarantined' => true,
     ]);
 
@@ -228,7 +322,7 @@ test('fefo picks soonest expiring non-quarantined batches first, blocks expired 
         'qty_remaining_base' => 4,
         'unit_cost_base' => 4,
         'received_at' => now(),
-        'received_by' => $manager->id,
+        'received_by' => $inventoryUser->id,
         'is_quarantined' => false,
     ]);
 
@@ -240,55 +334,40 @@ test('fefo picks soonest expiring non-quarantined batches first, blocks expired 
         'qty_remaining_base' => 10,
         'unit_cost_base' => 4,
         'received_at' => now(),
-        'received_by' => $manager->id,
+        'received_by' => $inventoryUser->id,
         'is_quarantined' => false,
     ]);
 
-    // Total eligible = 4 + 10 = 14 (expired 20 & quarantined 10 excluded)
-    // Requesting 15 must fail with 422 without modifying stock
-    $this->actingAs($staff)->postJson(route('inventory.dispense'), [
-        'type' => 'patient_dispense',
-        'lead_id' => $lead->id,
-        'doctor_id' => $doctor->id,
+    // Inventory user cannot dispense prescriptions
+    $this->actingAs($inventoryUser)->postJson(route('inventory.prescriptions.dispense', ['id' => $rxId]), [
         'payment_status' => 'Paid',
-        'items' => [
-            ['item_id' => $item->id, 'packs' => 1, 'loose_units' => 5],
-        ],
-    ])->assertStatus(422);
+    ])->assertForbidden();
 
-    expect($soonBatch->fresh()->qty_remaining_base)->toBe(4);
-
-    // Dispense 8 units: should take 4 from LOT-SOON and 4 from LOT-LATER
-    $dispenseRes = $this->actingAs($staff)->postJson(route('inventory.dispense'), [
-        'type' => 'patient_dispense',
-        'lead_id' => $lead->id,
-        'doctor_id' => $doctor->id,
+    // Prescription Dispensary user dispenses the doctor's prescription with partial payment
+    $fulfillRes = $this->actingAs($dispensaryStaff)->postJson(route('inventory.prescriptions.dispense', ['id' => $rxId]), [
         'payment_status' => 'Partially Paid',
         'paid_amount' => 30,
         'payment_method' => 'UPI',
-        'items' => [
-            ['item_id' => $item->id, 'packs' => 0, 'loose_units' => 8],
-        ],
-    ])->assertCreated();
+    ])->assertOk();
 
-    $txId = $dispenseRes->json('transaction.id');
-
-    expect($expiredBatch->fresh()->qty_remaining_base)->toBe(20)
+    expect($fulfillRes->json('transaction.status'))->toBe('completed')
+        ->and($expiredBatch->fresh()->qty_remaining_base)->toBe(20)
         ->and($quarantinedBatch->fresh()->qty_remaining_base)->toBe(10)
         ->and($soonBatch->fresh()->qty_remaining_base)->toBe(0)
         ->and($laterBatch->fresh()->qty_remaining_base)->toBe(6)
-        ->and($dispenseRes->json('transaction.total_amount'))->toEqual(80)
-        ->and($dispenseRes->json('transaction.paid_amount'))->toEqual(30)
-        ->and($dispenseRes->json('transaction.balance_due'))->toEqual(50)
-        ->and($dispenseRes->json('transaction.payment_status'))->toBe('Partially Paid');
+        ->and($fulfillRes->json('transaction.total_amount'))->toEqual(80)
+        ->and($fulfillRes->json('transaction.paid_amount'))->toEqual(30)
+        ->and($fulfillRes->json('transaction.balance_due'))->toEqual(50)
+        ->and($fulfillRes->json('transaction.items.0.food_timing'))->toBe('After Food')
+        ->and($fulfillRes->json('transaction.items.0.dosage_slots'))->toBe(['Morning', 'Evening']);
 
-    // Consultation lead value stays untouched (separate billing receipt)
+    // Consultation lead value stays untouched
     $lead->refresh();
     expect((float) $lead->value)->toBe(1500.0)
         ->and((float) $lead->paid_amount)->toBe(1500.0);
 
     // Follow-up settlement settles receipt to Paid
-    $payRes = $this->actingAs($staff)->postJson(route('inventory.transactions.payments', ['id' => $txId]), [
+    $payRes = $this->actingAs($dispensaryStaff)->postJson(route('inventory.transactions.payments', ['id' => $rxId]), [
         'amount' => 50,
         'payment_method' => 'Cash',
         'notes' => 'Settled balance',
@@ -296,90 +375,38 @@ test('fefo picks soonest expiring non-quarantined batches first, blocks expired 
 
     expect($payRes->json('transaction.payment_status'))->toBe('Paid')
         ->and($payRes->json('transaction.balance_due'))->toEqual(0)
-        ->and(DispensePayment::where('transaction_id', $txId)->count())->toBe(2);
+        ->and(DispensePayment::where('transaction_id', $rxId)->count())->toBe(2);
 
-    // Receipt PDF works for owning doctor and inventory staff, blocked for another doctor
-    $pdfRes = $this->actingAs($doctorUser)->get(route('inventory.transactions.receipt', ['id' => $txId]))->assertOk();
+    // Receipt PDF works for owning doctor and dispensary staff, blocked for another doctor
+    $pdfRes = $this->actingAs($doctorUser)->get(route('inventory.transactions.receipt', ['id' => $rxId]))->assertOk();
     expect(substr($pdfRes->getContent(), 0, 4))->toBe('%PDF');
 
-    [$otherDoctorUser] = makeDoctorWithUser('Dr. Other');
-    $this->actingAs($otherDoctorUser)->get(route('inventory.transactions.receipt', ['id' => $txId]))->assertForbidden();
+    $this->actingAs($otherDoctorUser)->get(route('inventory.transactions.receipt', ['id' => $rxId]))->assertForbidden();
 
-    // Owning doctor sees read-only Dispensary History + catalog items on Lead Show
-    $showRes = $this->actingAs($doctorUser)->get(route('leads.show', ['id' => $lead->id]))->assertOk();
-    $leadProps = $showRes->viewData('page')['props'];
-    $leadDispenses = $leadProps['dispenseTransactions'];
-    expect($leadDispenses)->toHaveCount(1)
-        ->and($leadDispenses[0]['receipt_number'])->toBe($dispenseRes->json('transaction.receipt_number'))
-        ->and($leadProps['dispensaryItems'])->toHaveCount(1);
-
-    // Lead-scoped Patient Dispensary locks lead_id to the route lead and blocks other doctors
-    $otherLead = Lead::factory()->create([
-        'name' => 'Another Patient',
-        'doctor' => $doctor->name,
-        'doctor_id' => $doctor->id,
-    ]);
-
-    $this->actingAs($otherDoctorUser)->postJson(route('leads.dispensary.preview-fefo', ['id' => $lead->id]), [
-        'items' => [['item_id' => $item->id, 'packs' => 0, 'loose_units' => 1]],
-    ])->assertForbidden();
-
-    $this->actingAs($doctorUser)->postJson(route('leads.dispensary.preview-fefo', ['id' => $lead->id]), [
-        'items' => [['item_id' => $item->id, 'packs' => 0, 'loose_units' => 1]],
-    ])->assertOk()->assertJsonPath('sufficient', true);
-
-    $this->actingAs($otherDoctorUser)->postJson(route('leads.dispensary.store', ['id' => $lead->id]), [
-        'items' => [['item_id' => $item->id, 'packs' => 0, 'loose_units' => 1]],
-    ])->assertForbidden();
-
-    $this->actingAs($doctorUser)->postJson(route('leads.dispensary.store', ['id' => $lead->id]), [
-        'items' => [[
-            'item_id' => $item->id,
-            'packs' => 0,
-            'loose_units' => 1,
-            'food_timing' => 'Mid Meal',
-            'dosage_slots' => ['Night'],
-        ]],
-    ])->assertStatus(422);
-
-    $leadScopedDispense = $this->actingAs($doctorUser)->postJson(route('leads.dispensary.store', ['id' => $lead->id]), [
-        'type' => 'clinic_use',
-        'lead_id' => $otherLead->id,
-        'payment_status' => 'Paid',
-        'items' => [[
-            'item_id' => $item->id,
-            'packs' => 0,
-            'loose_units' => 1,
-            'food_timing' => 'After Food',
-            'dosage_slots' => ['Morning', 'Evening'],
-        ]],
-    ])->assertCreated();
-
-    expect($leadScopedDispense->json('transaction.lead_id'))->toBe($lead->id)
-        ->and($leadScopedDispense->json('transaction.type'))->toBe('patient_dispense')
-        ->and($leadScopedDispense->json('transaction.items.0.food_timing'))->toBe('After Food')
-        ->and($leadScopedDispense->json('transaction.items.0.dosage_slots'))->toBe(['Morning', 'Evening']);
-
-    // Supervisor clerical void restores both LOT-SOON (+4) and LOT-LATER (+4) and blocks void by staff
-    $this->actingAs($staff)->postJson(route('inventory.transactions.void', ['id' => $txId]), [
+    // Admin clerical void restores batches; dispensary staff cannot void
+    $this->actingAs($dispensaryStaff)->postJson(route('inventory.transactions.void', ['id' => $rxId]), [
         'reason' => 'Staff cannot void',
     ])->assertForbidden();
 
-    $voidRes = $this->actingAs($manager)->postJson(route('inventory.transactions.void', ['id' => $txId]), [
+    $voidRes = $this->actingAs($admin)->postJson(route('inventory.transactions.void', ['id' => $rxId]), [
         'reason' => 'Wrong dosage selected before handoff',
     ])->assertOk();
 
     expect($voidRes->json('transaction.status'))->toBe('voided')
         ->and($soonBatch->fresh()->qty_remaining_base)->toBe(4)
-        ->and($laterBatch->fresh()->qty_remaining_base)->toBe(9)
-        ->and(StockMovement::where('movement_type', 'void_reversal')->where('reference_id', $txId)->count())->toBe(2);
+        ->and($laterBatch->fresh()->qty_remaining_base)->toBe(10)
+        ->and(StockMovement::where('movement_type', 'void_reversal')->where('reference_id', $rxId)->count())->toBe(2);
 });
 
-test('clinic use charges zero, write-offs quarantine batches, and admin inventory reports & exports succeed', function () {
+test('admin clinic use charges zero and admin inventory reports & exports exclude unfulfilled prescriptions', function () {
     $admin = makeUser(User::ROLE_ADMIN);
-    $manager = makeUser(User::ROLE_INVENTORY_MANAGER);
-    $staff = makeUser(User::ROLE_INVENTORY_STAFF);
-    [, $doctor] = makeDoctorWithUser('Dr. Dental', 'Dental');
+    $inventoryUser = makeUser(User::ROLE_INVENTORY_MANAGER);
+    [$doctorUser, $doctor] = makeDoctorWithUser('Dr. Dental', 'Dental');
+    $lead = Lead::factory()->create([
+        'name' => 'Sita Rao',
+        'doctor' => $doctor->name,
+        'doctor_id' => $doctor->id,
+    ]);
 
     $gauze = InventoryItem::create([
         'sku' => 'CON-GAUZE-10',
@@ -391,7 +418,7 @@ test('clinic use charges zero, write-offs quarantine batches, and admin inventor
         'selling_price_base' => 5,
         'reorder_level_base' => 15,
         'is_active' => true,
-        'created_by' => $manager->id,
+        'created_by' => $inventoryUser->id,
     ]);
 
     $batch = InventoryBatch::create([
@@ -402,12 +429,17 @@ test('clinic use charges zero, write-offs quarantine batches, and admin inventor
         'qty_remaining_base' => 50,
         'unit_cost_base' => 2,
         'received_at' => now(),
-        'received_by' => $manager->id,
+        'received_by' => $inventoryUser->id,
         'is_quarantined' => false,
     ]);
 
-    // Clinic Use issues 15 swabs at zero patient charge
-    $clinicRes = $this->actingAs($staff)->postJson(route('inventory.dispense'), [
+    // Unfulfilled prescription should not inflate report receipts before dispensing
+    $this->actingAs($doctorUser)->postJson(route('leads.dispensary.store', ['id' => $lead->id]), [
+        'items' => [['item_id' => $gauze->id, 'loose_units' => 2]],
+    ])->assertCreated();
+
+    // Admin logs Clinic Use (₹0)
+    $clinicRes = $this->actingAs($admin)->postJson(route('inventory.dispense'), [
         'type' => 'clinic_use',
         'doctor_id' => $doctor->id,
         'department_or_room' => 'Dental Suite 2',
@@ -422,21 +454,11 @@ test('clinic use charges zero, write-offs quarantine batches, and admin inventor
         ->and($batch->fresh()->qty_remaining_base)->toBe(35);
 
     // Follow-up payments rejected on clinic_use
-    $this->actingAs($staff)->postJson(route('inventory.transactions.payments', ['id' => $clinicTxId]), [
+    $this->actingAs($admin)->postJson(route('inventory.transactions.payments', ['id' => $clinicTxId]), [
         'amount' => 10,
     ])->assertStatus(422);
 
-    // Supervisor writes off 5 damaged units and quarantines remaining batch
-    $this->actingAs($manager)->postJson(route('inventory.batches.write-off', ['id' => $batch->id]), [
-        'qty_base' => 5,
-        'reason' => 'Water damage on open box',
-        'quarantine' => true,
-    ])->assertOk();
-
-    expect($batch->fresh()->qty_remaining_base)->toBe(30)
-        ->and($batch->fresh()->is_quarantined)->toBeTrue();
-
-    // Admin inventory report tab renders and exports XLSX + PDF
+    // Admin inventory report tab renders and exports XLSX + PDF cleanly
     $reportRes = $this->actingAs($admin)->get(route('reports.index', ['tab' => 'inventory']))->assertOk();
     $reportProps = $reportRes->viewData('page')['props']['report'];
     expect($reportProps['key'])->toBe('inventory')

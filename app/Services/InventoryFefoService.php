@@ -6,6 +6,7 @@ use App\Models\DispenseTransaction;
 use App\Models\InventoryBatch;
 use App\Models\InventoryItem;
 use App\Models\StockMovement;
+use App\Models\StockRemovalRequest;
 use App\Models\User;
 use Closure;
 use Illuminate\Support\Collection;
@@ -252,6 +253,7 @@ class InventoryFefoService
         string $reason,
         User $actor,
         bool $quarantine = false,
+        ?User $approver = null,
     ): InventoryBatch {
         if (! $actor->canSuperviseInventory()) {
             abort(403, 'Only supervisors or admins can authorize stock write-offs.');
@@ -263,7 +265,7 @@ class InventoryFefoService
             ]);
         }
 
-        return $this->runInTransaction(function () use ($batch, $qtyBase, $reason, $actor, $quarantine): InventoryBatch {
+        return $this->runInTransaction(function () use ($batch, $qtyBase, $reason, $actor, $quarantine, $approver): InventoryBatch {
             $locked = InventoryBatch::query()->findOrFail($batch->id);
 
             if ($qtyBase > (int) $locked->qty_remaining_base) {
@@ -302,13 +304,116 @@ class InventoryFefoService
                     'reference_id' => $fresh->id,
                     'reason' => $quarantine && $qtyBase === 0 ? "Batch quarantined: {$reason}" : $reason,
                     'performed_by' => $actor->id,
-                    'approved_by' => $actor->id,
+                    'approved_by' => ($approver ?? $actor)->id,
                     'created_at' => now(),
                 ]);
             }
 
             return $fresh;
         });
+    }
+
+    /**
+     * Queue a non-expiry removal request for administrator approval.
+     */
+    public function submitRemovalRequest(
+        InventoryBatch $batch,
+        int $qtyBase,
+        string $reason,
+        bool $quarantine,
+        User $actor,
+    ): StockRemovalRequest {
+        if ($qtyBase < 0 || ($qtyBase === 0 && ! $quarantine)) {
+            throw ValidationException::withMessages([
+                'qty_base' => ['Provide a removal quantity or select quarantine.'],
+            ]);
+        }
+
+        if ($qtyBase > (int) $batch->qty_remaining_base) {
+            throw ValidationException::withMessages([
+                'qty_base' => ["Requested quantity ({$qtyBase}) exceeds remaining batch balance ({$batch->qty_remaining_base})."],
+            ]);
+        }
+
+        return StockRemovalRequest::create([
+            'item_id' => $batch->item_id,
+            'batch_id' => $batch->id,
+            'qty_base' => $qtyBase,
+            'quarantine' => $quarantine,
+            'reason' => trim($reason),
+            'status' => 'pending',
+            'requested_by' => $actor->id,
+        ]);
+    }
+
+    /**
+     * Approve a pending non-expiry removal request and apply the batch write-off.
+     */
+    public function approveRemovalRequest(
+        StockRemovalRequest $requestModel,
+        User $admin,
+        ?string $notes = null,
+    ): StockRemovalRequest {
+        if (! $admin->isAdmin()) {
+            abort(403, 'Only an administrator can approve non-expiry stock removals.');
+        }
+
+        if ($requestModel->status !== 'pending') {
+            throw ValidationException::withMessages([
+                'request' => ['This removal request has already been reviewed.'],
+            ]);
+        }
+
+        return $this->runInTransaction(function () use ($requestModel, $admin, $notes): StockRemovalRequest {
+            $lockedReq = StockRemovalRequest::with(['batch', 'requester'])->findOrFail($requestModel->id);
+            $requester = $lockedReq->requester ?? $admin;
+
+            $this->writeOffBatch(
+                batch: $lockedReq->batch,
+                qtyBase: (int) $lockedReq->qty_base,
+                reason: $lockedReq->reason,
+                actor: $requester,
+                quarantine: (bool) $lockedReq->quarantine,
+                approver: $admin,
+            );
+
+            $lockedReq->update([
+                'status' => 'approved',
+                'reviewed_by' => $admin->id,
+                'reviewed_at' => now(),
+                'review_notes' => $notes ? trim($notes) : null,
+            ]);
+
+            return $lockedReq->fresh(['item', 'batch', 'requester', 'reviewer']);
+        });
+    }
+
+    /**
+     * Reject a pending non-expiry removal request without modifying batch stock.
+     */
+    public function rejectRemovalRequest(
+        StockRemovalRequest $requestModel,
+        User $admin,
+        ?string $notes = null,
+    ): StockRemovalRequest {
+        if (! $admin->isAdmin()) {
+            abort(403, 'Only an administrator can reject stock removal requests.');
+        }
+
+        if ($requestModel->status !== 'pending') {
+            throw ValidationException::withMessages([
+                'request' => ['This removal request has already been reviewed.'],
+            ]);
+        }
+
+        $requestModel->update([
+            'status' => 'rejected',
+            'reviewed_by' => $admin->id,
+            'reviewed_at' => now(),
+            'review_notes' => $notes ? trim($notes) : null,
+        ]);
+
+        return $requestModel->fresh(['item', 'batch', 'requester', 'reviewer']);
     }
 
     /**
@@ -333,6 +438,10 @@ class InventoryFefoService
             $tx = DispenseTransaction::with('items')->findOrFail($transaction->id);
 
             foreach ($tx->items as $line) {
+                if (! $line->batch_id) {
+                    continue;
+                }
+
                 $batch = InventoryBatch::query()->findOrFail($line->batch_id);
                 $qtyRestore = (int) $line->qty_base;
 

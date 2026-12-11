@@ -1191,7 +1191,9 @@ class ClinicReportService
                 $lineCost += (int) $line->qty_base * (float) ($line->batch?->unit_cost_base ?? 0);
             }
 
-            if ($tx->status === 'voided') {
+            if ($tx->status === 'prescribed') {
+                continue;
+            } elseif ($tx->status === 'voided') {
                 $voidedCount++;
             } elseif ($tx->type === 'patient_dispense') {
                 $patientDispenseCount++;

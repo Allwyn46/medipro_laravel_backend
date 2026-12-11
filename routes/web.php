@@ -86,28 +86,38 @@ Route::middleware('auth')->group(function () {
         Route::post('/api/leads/{id}/dispense', [DispensaryController::class, 'storeForLead'])->name('leads.dispensary.store');
     });
 
-    // INVENTORY & DISPENSARY OPERATIONS (Admin, Inventory Manager, Inventory Staff)
-    Route::middleware('role:admin,inventory_manager,inventory_staff')->group(function () {
-        Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
-        Route::get('/dispensary', [DispensaryController::class, 'index'])->name('dispensary.index');
-
-        Route::get('/api/inventory/patients/search', [DispensaryController::class, 'searchPatients'])
-            ->name('inventory.patients.search');
-        Route::post('/api/inventory/preview-fefo', [DispensaryController::class, 'previewFefo'])
-            ->name('inventory.preview-fefo');
-        Route::post('/api/inventory/dispense', [DispensaryController::class, 'store'])
-            ->name('inventory.dispense');
-        Route::post('/api/inventory/transactions/{id}/payments', [DispensaryController::class, 'recordPayment'])
-            ->name('inventory.transactions.payments');
-    });
-
-    // INVENTORY SUPERVISOR ACTIONS (Admin & Inventory Manager only)
+    // INVENTORY CATALOG, STOCK INTAKE & REMOVAL REQUESTS (Admin & Inventory Manager only)
     Route::middleware('role:admin,inventory_manager')->group(function () {
+        Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
         Route::post('/api/inventory/items', [InventoryController::class, 'storeItem'])->name('inventory.items.store');
         Route::patch('/api/inventory/items/{id}', [InventoryController::class, 'updateItem'])->name('inventory.items.update');
         Route::post('/api/inventory/batches', [InventoryController::class, 'storeBatch'])->name('inventory.batches.store');
         Route::post('/api/inventory/batches/{id}/write-off', [InventoryController::class, 'writeOffBatch'])->name('inventory.batches.write-off');
-        Route::post('/api/inventory/transactions/{id}/void', [DispensaryController::class, 'voidTransaction'])->name('inventory.transactions.void');
+    });
+
+    // PRESCRIPTION DISPENSARY COUNTER (Admin & Prescription Dispensary Staff only)
+    Route::middleware('role:admin,inventory_staff')->group(function () {
+        Route::get('/dispensary', [DispensaryController::class, 'index'])->name('dispensary.index');
+        Route::post('/api/inventory/preview-fefo', [DispensaryController::class, 'previewFefo'])
+            ->name('inventory.preview-fefo');
+        Route::post('/api/inventory/prescriptions/{id}/dispense', [DispensaryController::class, 'dispensePrescription'])
+            ->name('inventory.prescriptions.dispense');
+        Route::post('/api/inventory/transactions/{id}/payments', [DispensaryController::class, 'recordPayment'])
+            ->name('inventory.transactions.payments');
+    });
+
+    // ADMIN ONLY INVENTORY & DISPENSARY CONTROLS
+    Route::middleware('admin')->group(function () {
+        Route::get('/api/inventory/patients/search', [DispensaryController::class, 'searchPatients'])
+            ->name('inventory.patients.search');
+        Route::post('/api/inventory/dispense', [DispensaryController::class, 'store'])
+            ->name('inventory.dispense');
+        Route::post('/api/inventory/transactions/{id}/void', [DispensaryController::class, 'voidTransaction'])
+            ->name('inventory.transactions.void');
+        Route::post('/api/inventory/removal-requests/{id}/approve', [InventoryController::class, 'approveRemovalRequest'])
+            ->name('inventory.removal-requests.approve');
+        Route::post('/api/inventory/removal-requests/{id}/reject', [InventoryController::class, 'rejectRemovalRequest'])
+            ->name('inventory.removal-requests.reject');
     });
 
     // ADMIN ONLY ROUTES

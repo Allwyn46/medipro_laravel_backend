@@ -6,6 +6,7 @@ use App\Models\DispenseTransaction;
 use App\Models\InventoryBatch;
 use App\Models\InventoryItem;
 use App\Models\StockMovement;
+use App\Models\StockRemovalRequest;
 use App\Models\User;
 use App\Services\InventoryFefoService;
 use Illuminate\Http\JsonResponse;
@@ -158,11 +159,22 @@ class InventoryController extends Controller
             })->values()->all();
         }
 
+        $removalRequests = StockRemovalRequest::query()
+            ->with(['item:id,name,sku,base_unit_name', 'batch:id,batch_number,expiry_date,qty_remaining_base', 'requester:id,name', 'reviewer:id,name'])
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get()
+            ->map(fn (StockRemovalRequest $r): array => $this->serializeRemovalRequest($r))
+            ->values()
+            ->all();
+
         return Inertia::render('inventory/index', [
             'items' => $items,
             'movements' => $movements,
             'staffOversight' => $staffOversight,
+            'removalRequests' => $removalRequests,
             'canSupervise' => $canSupervise,
+            'isAdmin' => $user?->isAdmin() ?? false,
         ]);
     }
 
@@ -275,34 +287,139 @@ class InventoryController extends Controller
     }
 
     /**
-     * Write off damaged, spoiled, or expired units and optionally quarantine a batch (Manager or Admin only).
+     * Remove expired stock immediately, or submit non-expiry removal for administrator approval.
      */
     public function writeOffBatch(Request $request, int $id): JsonResponse
     {
-        if (! $request->user()?->canSuperviseInventory()) {
-            abort(403, 'Only an inventory manager or administrator can write off or quarantine batches.');
+        $user = $request->user();
+        if (! $user?->canSuperviseInventory()) {
+            abort(403, 'Only an inventory manager or administrator can write off or request removal.');
         }
 
         $batch = InventoryBatch::findOrFail($id);
 
         $validated = $request->validate([
             'qty_base' => ['required', 'integer', 'min:0'],
-            'reason' => ['required', 'string', 'max:255'],
+            'reason' => ['required', 'string', 'min:3', 'max:255'],
             'quarantine' => ['nullable', 'boolean'],
         ]);
 
+        $qtyBase = (int) $validated['qty_base'];
+        $reason = trim($validated['reason']);
+        $quarantine = (bool) ($validated['quarantine'] ?? false);
+        $isExpired = $batch->expiryStatus === 'expired';
+
+        if (! $user->isAdmin() && ! $isExpired) {
+            $removalRequest = $this->fefoService->submitRemovalRequest(
+                batch: $batch,
+                qtyBase: $qtyBase,
+                reason: $reason,
+                quarantine: $quarantine,
+                actor: $user,
+            );
+
+            return response()->json([
+                'success' => true,
+                'approval_required' => true,
+                'message' => 'Batch is not expired. Removal request sent to administrator for approval.',
+                'removalRequest' => $this->serializeRemovalRequest($removalRequest->load(['item', 'batch', 'requester', 'reviewer'])),
+            ], 202);
+        }
+
         $updated = $this->fefoService->writeOffBatch(
             batch: $batch,
-            qtyBase: (int) $validated['qty_base'],
-            reason: trim($validated['reason']),
-            actor: $request->user(),
-            quarantine: (bool) ($validated['quarantine'] ?? false),
+            qtyBase: $qtyBase,
+            reason: $reason,
+            actor: $user,
+            quarantine: $quarantine,
         );
 
         return response()->json([
             'success' => true,
+            'approval_required' => false,
             'message' => 'Batch write-off logged to stock ledger.',
             'batch' => $updated,
         ]);
+    }
+
+    /**
+     * Approve a pending non-expiry stock removal request (Admin only).
+     */
+    public function approveRemovalRequest(Request $request, int $id): JsonResponse
+    {
+        if (! $request->user()?->isAdmin()) {
+            abort(403, 'Only an administrator can approve non-expiry removal requests.');
+        }
+
+        $removalRequest = StockRemovalRequest::findOrFail($id);
+        $validated = $request->validate([
+            'review_notes' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $approved = $this->fefoService->approveRemovalRequest(
+            requestModel: $removalRequest,
+            admin: $request->user(),
+            notes: $validated['review_notes'] ?? null,
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Removal request approved and stock deducted from batch.',
+            'removalRequest' => $this->serializeRemovalRequest($approved),
+        ]);
+    }
+
+    /**
+     * Reject a pending non-expiry stock removal request (Admin only).
+     */
+    public function rejectRemovalRequest(Request $request, int $id): JsonResponse
+    {
+        if (! $request->user()?->isAdmin()) {
+            abort(403, 'Only an administrator can reject stock removal requests.');
+        }
+
+        $removalRequest = StockRemovalRequest::findOrFail($id);
+        $validated = $request->validate([
+            'review_notes' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $rejected = $this->fefoService->rejectRemovalRequest(
+            requestModel: $removalRequest,
+            admin: $request->user(),
+            notes: $validated['review_notes'] ?? null,
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Removal request rejected.',
+            'removalRequest' => $this->serializeRemovalRequest($rejected),
+        ]);
+    }
+
+    /**
+     * Serialize stock removal request consistently for Inertia and JSON responses.
+     *
+     * @return array<string, mixed>
+     */
+    private function serializeRemovalRequest(StockRemovalRequest $req): array
+    {
+        return [
+            'id' => $req->id,
+            'item_name' => $req->item?->name ?? 'Item',
+            'sku' => $req->item?->sku ?? '',
+            'base_unit_name' => $req->item?->base_unit_name ?? 'unit',
+            'batch_id' => $req->batch_id,
+            'batch_number' => $req->batch?->batch_number ?? '',
+            'expiry_date' => $req->batch?->expiry_date?->format('Y-m-d'),
+            'qty_base' => (int) $req->qty_base,
+            'quarantine' => (bool) $req->quarantine,
+            'reason' => $req->reason,
+            'status' => $req->status,
+            'requested_by' => $req->requester?->name ?? 'Inventory Staff',
+            'reviewed_by' => $req->reviewer?->name,
+            'reviewed_at' => $req->reviewed_at?->format('Y-m-d H:i'),
+            'review_notes' => $req->review_notes,
+            'created_at' => $req->created_at?->format('Y-m-d H:i'),
+        ];
     }
 }

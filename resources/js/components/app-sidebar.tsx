@@ -170,14 +170,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
     const role = auth?.user?.role || auth?.role || "doctor";
     const isAdmin = role === "admin";
-    const isInventoryRole =
-        role === "inventory_manager" || role === "inventory_staff";
-    const roleSubtitle =
-        role === "inventory_manager"
-            ? "Inventory Manager"
-            : role === "inventory_staff"
-              ? "Inventory Staff"
-              : "Clinic Administrator";
+    const isInventoryManager = role === "inventory_manager";
+    const isDispensaryStaff = role === "inventory_staff";
+    const isInventoryRole = isInventoryManager || isDispensaryStaff;
+    const roleSubtitle = isInventoryManager
+        ? "Inventory Manager"
+        : isDispensaryStaff
+          ? "Prescription Dispensary"
+          : "Clinic Administrator";
 
     const displayName =
         auth?.doctor?.name || auth?.user?.name || "Clinic Staff";
@@ -193,40 +193,69 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         avatar: "/avatars/shadcn.jpg",
     };
 
-    const navItems = React.useMemo(() => {
-        const inventoryNav = [
-            {
-                title: "Inventory",
-                url: inventoryIndex.url(),
-                icon: <PackageIcon />,
-            },
-            {
-                title: "Dispensary",
-                url: dispensaryIndex.url(),
-                icon: <PillIcon />,
-            },
-        ];
+    const navGroups = React.useMemo(() => {
+        const clinicalGroup = {
+            label: "Clinic & Patients",
+            items: data.navMain,
+        };
+        const inventoryItem = {
+            title: "Inventory",
+            url: inventoryIndex.url(),
+            icon: <PackageIcon />,
+        };
+        const dispensaryItem = {
+            title: "Dispensary",
+            url: dispensaryIndex.url(),
+            icon: <PillIcon />,
+        };
+        const analyticsGroup = {
+            label: "Analytics",
+            items: [
+                {
+                    title: "Reports",
+                    url: "/reports",
+                    icon: <FileChartColumnIcon />,
+                },
+            ],
+        };
 
-        if (isInventoryRole) {
-            return inventoryNav;
+        if (isInventoryManager) {
+            return [
+                {
+                    label: "Pharmacy & Inventory",
+                    items: [inventoryItem],
+                },
+            ];
+        }
+
+        if (isDispensaryStaff) {
+            return [
+                {
+                    label: "Pharmacy & Inventory",
+                    items: [dispensaryItem],
+                },
+            ];
         }
 
         if (!isAdmin) {
-            return data.navMain;
+            return [clinicalGroup];
         }
 
         return [
-            ...data.navMain,
-            ...inventoryNav,
+            clinicalGroup,
             {
-                title: "Reports",
-                url: "/reports",
-                icon: <FileChartColumnIcon />,
+                label: "Pharmacy & Inventory",
+                items: [inventoryItem, dispensaryItem],
             },
+            analyticsGroup,
         ];
-    }, [isAdmin, isInventoryRole]);
+    }, [isAdmin, isInventoryManager, isDispensaryStaff]);
 
-    const homeUrl = isInventoryRole ? inventoryIndex.url() : "/dashboard";
+    const homeUrl = isDispensaryStaff
+        ? dispensaryIndex.url()
+        : isInventoryManager
+          ? inventoryIndex.url()
+          : "/dashboard";
 
     return (
         <Sidebar collapsible="offcanvas" {...props}>
@@ -242,8 +271,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     </SidebarMenuItem>
                 </SidebarMenu>
             </SidebarHeader>
-            <SidebarContent>
-                <NavMain items={navItems} />
+            <SidebarContent className="gap-4">
+                {navGroups.map((group) => (
+                    <NavMain
+                        key={group.label}
+                        label={group.label}
+                        items={group.items}
+                    />
+                ))}
                 {/* <NavDocuments items={data.documents} /> */}
                 {/* <NavSecondary items={data.navSecondary} className="mt-auto" /> */}
             </SidebarContent>

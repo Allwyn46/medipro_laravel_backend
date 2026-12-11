@@ -21,6 +21,8 @@ import { toast } from "sonner";
 import Layout from "../layout/Layout";
 import api from "@/lib/api";
 import {
+    approveRemovalRequest,
+    rejectRemovalRequest,
     storeBatch,
     storeItem,
     updateItem,
@@ -33,6 +35,7 @@ import type {
     InventoryItem,
     StaffOversightRow,
     StockMovement,
+    StockRemovalRequest,
 } from "@/types/inventory";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -75,7 +78,9 @@ interface Props {
     items: InventoryItem[];
     movements: StockMovement[];
     staffOversight: StaffOversightRow[];
+    removalRequests: StockRemovalRequest[];
     canSupervise: boolean;
+    isAdmin: boolean;
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
@@ -178,7 +183,9 @@ export default function InventoryPage({
     items,
     movements,
     staffOversight,
+    removalRequests = [],
     canSupervise,
+    isAdmin,
 }: Props) {
     const [search, setSearch] = React.useState("");
     const [categoryFilter, setCategoryFilter] = React.useState<string>("all");
@@ -440,6 +447,32 @@ export default function InventoryPage({
         }
     };
 
+    const handleApproveRemoval = async (id: number) => {
+        setIsSaving(true);
+        try {
+            const res = await api.post(approveRemovalRequest.url({ id }));
+            toast.success(res.data.message || "Removal request approved.");
+            router.reload();
+        } catch (err) {
+            toast.error(getErrorMessage(err, "Failed to approve removal request."));
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const handleRejectRemoval = async (id: number) => {
+        setIsSaving(true);
+        try {
+            const res = await api.post(rejectRemovalRequest.url({ id }));
+            toast.success(res.data.message || "Removal request rejected.");
+            router.reload();
+        } catch (err) {
+            toast.error(getErrorMessage(err, "Failed to reject removal request."));
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
     return (
         <Layout>
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6 w-full">
@@ -456,18 +489,20 @@ export default function InventoryPage({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                            variant="outline"
-                            render={
-                                <Link
-                                    href={dispensaryIndex.url()}
-                                    className="text-xs inline-flex items-center gap-1.5"
-                                />
-                            }
-                        >
-                            <PillIcon className="size-3.5" />
-                            Open Dispensary Counter
-                        </Button>
+                        {isAdmin && (
+                            <Button
+                                variant="outline"
+                                render={
+                                    <Link
+                                        href={dispensaryIndex.url()}
+                                        className="text-xs inline-flex items-center gap-1.5"
+                                    />
+                                }
+                            >
+                                <PillIcon className="size-3.5" />
+                                Open Dispensary Counter
+                            </Button>
+                        )}
                         {canSupervise && (
                             <>
                                 <Button
@@ -571,6 +606,21 @@ export default function InventoryPage({
                             >
                                 <UsersIcon className="size-3.5" />
                                 Staff Oversight ({staffOversight.length})
+                            </TabsTrigger>
+                        )}
+                        {canSupervise && (
+                            <TabsTrigger
+                                value="removals"
+                                className="text-xs gap-1.5"
+                            >
+                                <ShieldAlertIcon className="size-3.5" />
+                                Removal Approvals (
+                                {
+                                    removalRequests.filter(
+                                        (r) => r.status === "pending",
+                                    ).length
+                                }
+                                )
                             </TabsTrigger>
                         )}
                     </TabsList>
@@ -1205,6 +1255,128 @@ export default function InventoryPage({
                             </Card>
                         </TabsContent>
                     )}
+
+                    {/* Stock Removal Requests (Non-Expiry Approval Queue) */}
+                    {canSupervise && (
+                        <TabsContent value="removals" className="mt-0">
+                            <Card>
+                                <CardHeader className="pb-3">
+                                    <CardTitle className="text-base">
+                                        Non-Expiry Stock Removal Requests
+                                    </CardTitle>
+                                    <CardDescription className="text-xs">
+                                        Expired stock can be removed directly. Removing non-expired stock requires administrator approval.
+                                    </CardDescription>
+                                </CardHeader>
+                                <CardContent className="p-0">
+                                    <div className="overflow-x-auto">
+                                        <Table>
+                                            <TableHeader>
+                                                <TableRow className="text-xs bg-muted/40">
+                                                    <TableHead>Requested</TableHead>
+                                                    <TableHead>Item &amp; Batch</TableHead>
+                                                    <TableHead>Qty (Base)</TableHead>
+                                                    <TableHead>Reason</TableHead>
+                                                    <TableHead>Status</TableHead>
+                                                    <TableHead>Requested / Reviewed</TableHead>
+                                                    {isAdmin && (
+                                                        <TableHead className="text-right">
+                                                            Actions
+                                                        </TableHead>
+                                                    )}
+                                                </TableRow>
+                                            </TableHeader>
+                                            <TableBody>
+                                                {removalRequests.length === 0 ? (
+                                                    <TableRow>
+                                                        <TableCell
+                                                            colSpan={isAdmin ? 7 : 6}
+                                                            className="text-center py-8 text-xs text-muted-foreground"
+                                                        >
+                                                            No non-expiry removal requests recorded.
+                                                        </TableCell>
+                                                    </TableRow>
+                                                ) : (
+                                                    removalRequests.map((req) => (
+                                                        <TableRow key={req.id} className="text-xs">
+                                                            <TableCell className="text-muted-foreground whitespace-nowrap">
+                                                                {req.created_at}
+                                                            </TableCell>
+                                                            <TableCell>
+                                                                <div className="font-medium">{req.item_name}</div>
+                                                                <div className="font-mono text-[10px] text-muted-foreground">
+                                                                    {req.sku} · Batch {req.batch_number}
+                                                                    {req.expiry_date ? ` (Exp ${req.expiry_date})` : ""}
+                                                                </div>
+                                                            </TableCell>
+                                                            <TableCell className="tabular-nums font-semibold">
+                                                                {req.qty_base} {req.base_unit_name}
+                                                                {req.quarantine && (
+                                                                    <div className="text-[10px] text-amber-600">+ Quarantine</div>
+                                                                )}
+                                                            </TableCell>
+                                                            <TableCell className="max-w-xs text-muted-foreground">
+                                                                {req.reason}
+                                                            </TableCell>
+                                                            <TableCell>
+                                                                {req.status === "approved" ? (
+                                                                    <Badge className="bg-emerald-600 text-white text-[10px]">
+                                                                        Approved
+                                                                    </Badge>
+                                                                ) : req.status === "rejected" ? (
+                                                                    <Badge className="bg-red-600 text-white text-[10px]">
+                                                                        Rejected
+                                                                    </Badge>
+                                                                ) : (
+                                                                    <Badge className="bg-amber-100 text-amber-800 border-amber-300 text-[10px]">
+                                                                        Pending Admin
+                                                                    </Badge>
+                                                                )}
+                                                            </TableCell>
+                                                            <TableCell className="text-[11px]">
+                                                                <div>By: {req.requested_by}</div>
+                                                                {req.reviewed_by && (
+                                                                    <div className="text-muted-foreground">
+                                                                        Rev: {req.reviewed_by}
+                                                                    </div>
+                                                                )}
+                                                            </TableCell>
+                                                            {isAdmin && (
+                                                                <TableCell className="text-right">
+                                                                    {req.status === "pending" && (
+                                                                        <div className="flex items-center justify-end gap-1.5">
+                                                                            <Button
+                                                                                size="sm"
+                                                                                variant="outline"
+                                                                                disabled={isSaving}
+                                                                                onClick={() => handleApproveRemoval(req.id)}
+                                                                                className="h-7 text-[11px] cursor-pointer"
+                                                                            >
+                                                                                Approve
+                                                                            </Button>
+                                                                            <Button
+                                                                                size="sm"
+                                                                                variant="ghost"
+                                                                                disabled={isSaving}
+                                                                                onClick={() => handleRejectRemoval(req.id)}
+                                                                                className="h-7 text-[11px] text-destructive cursor-pointer"
+                                                                            >
+                                                                                Reject
+                                                                            </Button>
+                                                                        </div>
+                                                                    )}
+                                                                </TableCell>
+                                                            )}
+                                                        </TableRow>
+                                                    ))
+                                                )}
+                                            </TableBody>
+                                        </Table>
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        </TabsContent>
+                    )}
                 </Tabs>
 
                 {/* Add Catalog Item Modal */}
@@ -1709,6 +1881,14 @@ export default function InventoryPage({
                             </DialogDescription>
                         </DialogHeader>
                         <form onSubmit={handleWriteOff} className="space-y-3">
+                            {!isAdmin &&
+                                writeOffTarget &&
+                                writeOffTarget.batch.expiry_status !==
+                                    "expired" && (
+                                    <div className="rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-900">
+                                        This batch is not expired. Submitting will send a removal request with your reason to the administrator for approval.
+                                    </div>
+                                )}
                             <div className="space-y-1">
                                 <Label htmlFor="wo-qty">
                                     Quantity to Write-Off (Base Units)

@@ -155,6 +155,25 @@ export interface DispensaryDoctorOption {
     room: string | null;
 }
 
+export interface StockRemovalRequest {
+    id: number;
+    item_name: string;
+    sku: string;
+    base_unit_name: string;
+    batch_id: number;
+    batch_number: string;
+    expiry_date: string | null;
+    qty_base: number;
+    quarantine: boolean;
+    reason: string;
+    status: "pending" | "approved" | "rejected" | string;
+    requested_by: string;
+    reviewed_by: string | null;
+    reviewed_at: string | null;
+    review_notes: string | null;
+    created_at: string | null;
+}
+
 export interface StaffUser {
     id: number;
     name: string;

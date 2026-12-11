@@ -124,7 +124,15 @@ class User extends Authenticatable
      */
     public function defaultHomeRouteName(): string
     {
-        return $this->isInventoryUser() ? 'inventory.index' : 'dashboard';
+        if ($this->isInventoryStaff()) {
+            return 'dispensary.index';
+        }
+
+        if ($this->isInventoryManager()) {
+            return 'inventory.index';
+        }
+
+        return 'dashboard';
     }
 
     /**

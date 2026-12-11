@@ -49,7 +49,7 @@ export function NavUser({
         role === "inventory_manager"
             ? "Inventory Manager"
             : role === "inventory_staff"
-              ? "Inventory Staff"
+              ? "Prescription Dispensary"
               : isAdmin
                 ? "Clinic Administrator"
                 : auth?.user?.email || user.email;

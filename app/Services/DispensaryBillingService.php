@@ -96,27 +96,7 @@ class DispensaryBillingService
             }
 
             $totalAmount = round($totalAmount, 2);
-            $paidAmount = 0.0;
-            $paymentStatus = 'Not Applicable';
-
-            if ($isPatientDispense) {
-                $requestedStatus = $payload['payment_status'] ?? 'Pending';
-                if ($requestedStatus === 'Paid') {
-                    $paidAmount = $totalAmount;
-                    $paymentStatus = 'Paid';
-                } elseif ($requestedStatus === 'Partially Paid') {
-                    $paidAmount = round((float) ($payload['paid_amount'] ?? 0), 2);
-                    if ($paidAmount <= 0 || $paidAmount >= $totalAmount) {
-                        throw ValidationException::withMessages([
-                            'paid_amount' => ['For Partially Paid receipts, paid amount must be greater than ₹0 and less than total amount.'],
-                        ]);
-                    }
-                    $paymentStatus = 'Partially Paid';
-                } else {
-                    $paidAmount = 0.0;
-                    $paymentStatus = 'Pending';
-                }
-            }
+            [$paidAmount, $paymentStatus] = $this->resolveAndRecordInitialPayment($transaction, $totalAmount, $payload, $isPatientDispense, $actor);
 
             $transaction->update([
                 'total_amount' => $totalAmount,
@@ -124,19 +104,200 @@ class DispensaryBillingService
                 'payment_status' => $paymentStatus,
             ]);
 
-            if ($isPatientDispense && $paidAmount > 0) {
-                DispensePayment::create([
+            return $transaction->fresh(['lead', 'doctor', 'dispenser', 'items.item', 'items.batch', 'payments']);
+        });
+    }
+
+    /**
+     * Save a doctor prescription without deducting inventory until pharmacy staff dispenses it.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function prescribeForLead(array $payload, User $actor): DispenseTransaction
+    {
+        if (empty($payload['lead_id'])) {
+            throw ValidationException::withMessages([
+                'lead_id' => ['Prescription must be linked to an existing patient record.'],
+            ]);
+        }
+
+        return $this->fefoService->runInTransaction(function () use ($payload, $actor): DispenseTransaction {
+            $receiptNumber = $this->generateReceiptNumber('RX');
+
+            $transaction = DispenseTransaction::create([
+                'receipt_number' => $receiptNumber,
+                'type' => 'patient_dispense',
+                'lead_id' => $payload['lead_id'],
+                'doctor_id' => $payload['doctor_id'] ?? null,
+                'dispensed_by' => $actor->id,
+                'total_amount' => 0,
+                'paid_amount' => 0,
+                'payment_status' => 'Pending',
+                'status' => 'prescribed',
+                'notes' => ! empty($payload['notes']) ? trim((string) $payload['notes']) : null,
+            ]);
+
+            $totalAmount = 0.0;
+
+            foreach ($payload['items'] as $lineInput) {
+                $item = InventoryItem::query()->where('is_active', true)->findOrFail((int) $lineInput['item_id']);
+                $qtyBase = $this->fefoService->toBaseUnits(
+                    $item,
+                    (int) ($lineInput['packs'] ?? 0),
+                    (int) ($lineInput['loose_units'] ?? 0),
+                );
+                if ($qtyBase <= 0) {
+                    throw ValidationException::withMessages([
+                        'items' => ["Quantity for {$item->name} must be at least 1 {$item->base_unit_name}."],
+                    ]);
+                }
+
+                $unitPrice = (float) $item->selling_price_base;
+                $lineTotal = round($qtyBase * $unitPrice, 2);
+                $totalAmount += $lineTotal;
+
+                DispenseItem::create([
                     'transaction_id' => $transaction->id,
-                    'amount' => $paidAmount,
-                    'payment_method' => $payload['payment_method'] ?? 'Counter',
-                    'recorded_by' => $actor->id,
-                    'paid_at' => now(),
-                    'notes' => 'Initial payment at dispensary counter',
+                    'item_id' => $item->id,
+                    'batch_id' => null,
+                    'qty_base' => $qtyBase,
+                    'unit_price_base' => $unitPrice,
+                    'line_total' => $lineTotal,
+                    'food_timing' => $lineInput['food_timing'] ?? null,
+                    'dosage_slots' => ! empty($lineInput['dosage_slots'])
+                        ? array_values(array_unique($lineInput['dosage_slots']))
+                        : null,
                 ]);
             }
 
+            $transaction->update(['total_amount' => round($totalAmount, 2)]);
+
             return $transaction->fresh(['lead', 'doctor', 'dispenser', 'items.item', 'items.batch', 'payments']);
         });
+    }
+
+    /**
+     * Fulfill a doctor-prescribed order at the dispensary counter via FEFO batch deduction.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function fulfillPrescription(
+        DispenseTransaction $prescription,
+        array $payload,
+        User $actor,
+    ): DispenseTransaction {
+        if ($prescription->status !== 'prescribed') {
+            throw ValidationException::withMessages([
+                'prescription' => ['Only pending doctor prescriptions can be dispensed here.'],
+            ]);
+        }
+
+        return $this->fefoService->runInTransaction(function () use ($prescription, $payload, $actor): DispenseTransaction {
+            $locked = DispenseTransaction::with('items.item')->findOrFail($prescription->id);
+            if ($locked->status !== 'prescribed') {
+                throw ValidationException::withMessages([
+                    'prescription' => ['This prescription has already been dispensed or voided.'],
+                ]);
+            }
+
+            $prescribedLines = $locked->items->all();
+            $locked->items()->delete();
+
+            $totalAmount = 0.0;
+
+            foreach ($prescribedLines as $line) {
+                $item = InventoryItem::query()->where('is_active', true)->findOrFail($line->item_id);
+                $unitPrice = (float) $item->selling_price_base;
+
+                $batchesUsed = $this->fefoService->deductFefo(
+                    item: $item,
+                    qtyBase: (int) $line->qty_base,
+                    movementType: 'patient_dispense',
+                    actor: $actor,
+                    referenceType: 'dispense_transaction',
+                    referenceId: $locked->id,
+                    reason: "Prescription dispense ({$locked->receipt_number})",
+                );
+
+                foreach ($batchesUsed as $allocation) {
+                    $lineTotal = round($allocation['qty_base'] * $unitPrice, 2);
+                    $totalAmount += $lineTotal;
+
+                    DispenseItem::create([
+                        'transaction_id' => $locked->id,
+                        'item_id' => $item->id,
+                        'batch_id' => $allocation['batch']->id,
+                        'qty_base' => $allocation['qty_base'],
+                        'unit_price_base' => $unitPrice,
+                        'line_total' => $lineTotal,
+                        'food_timing' => $line->food_timing,
+                        'dosage_slots' => $line->dosage_slots,
+                    ]);
+                }
+            }
+
+            $totalAmount = round($totalAmount, 2);
+            [$paidAmount, $paymentStatus] = $this->resolveAndRecordInitialPayment($locked, $totalAmount, $payload, true, $actor);
+
+            $locked->update([
+                'dispensed_by' => $actor->id,
+                'status' => 'completed',
+                'total_amount' => $totalAmount,
+                'paid_amount' => $paidAmount,
+                'payment_status' => $paymentStatus,
+                'notes' => ! empty($payload['notes']) ? trim((string) $payload['notes']) : $locked->notes,
+            ]);
+
+            return $locked->fresh(['lead', 'doctor', 'dispenser', 'items.item', 'items.batch', 'payments']);
+        });
+    }
+
+    /**
+     * Resolve initial payment amounts cleanly and append payment log if collected.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{0: float, 1: string}
+     */
+    private function resolveAndRecordInitialPayment(
+        DispenseTransaction $transaction,
+        float $totalAmount,
+        array $payload,
+        bool $isPatientDispense,
+        User $actor,
+    ): array {
+        if (! $isPatientDispense) {
+            return [0.0, 'Not Applicable'];
+        }
+
+        $requestedStatus = $payload['payment_status'] ?? 'Pending';
+        if ($requestedStatus === 'Paid') {
+            $paidAmount = $totalAmount;
+            $paymentStatus = 'Paid';
+        } elseif ($requestedStatus === 'Partially Paid') {
+            $paidAmount = round((float) ($payload['paid_amount'] ?? 0), 2);
+            if ($paidAmount <= 0 || $paidAmount >= $totalAmount) {
+                throw ValidationException::withMessages([
+                    'paid_amount' => ['For Partially Paid receipts, paid amount must be greater than ₹0 and less than total amount.'],
+                ]);
+            }
+            $paymentStatus = 'Partially Paid';
+        } else {
+            $paidAmount = 0.0;
+            $paymentStatus = 'Pending';
+        }
+
+        if ($paidAmount > 0) {
+            DispensePayment::create([
+                'transaction_id' => $transaction->id,
+                'amount' => $paidAmount,
+                'payment_method' => $payload['payment_method'] ?? 'Counter',
+                'recorded_by' => $actor->id,
+                'paid_at' => now(),
+                'notes' => 'Initial payment at dispensary counter',
+            ]);
+        }
+
+        return [$paidAmount, $paymentStatus];
     }
 
     /**

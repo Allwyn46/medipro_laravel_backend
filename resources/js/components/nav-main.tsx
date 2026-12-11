@@ -2,6 +2,7 @@ import { Link, usePage } from "@inertiajs/react";
 import {
     SidebarGroup,
     SidebarGroupContent,
+    SidebarGroupLabel,
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
@@ -10,6 +11,7 @@ import { cn } from "@/lib/utils";
 
 export function NavMain({
     items,
+    label,
 }: {
     items: {
         title: string;
@@ -17,11 +19,13 @@ export function NavMain({
         icon?: React.ReactNode;
         isActive?: boolean;
     }[];
+    label?: string;
 }) {
     const { url } = usePage();
 
     return (
         <SidebarGroup>
+            {label && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
             <SidebarGroupContent className="flex flex-col gap-2">
                 <SidebarMenu>
                     {items.map((item) => {

@@ -301,7 +301,9 @@ export default function SingleLeadPage({
 
     const prefillDispensary = React.useMemo(() => {
         const lastCompleted = dispenseTransactions.find(
-            (tx) => tx.type === "patient_dispense" && tx.status === "completed",
+            (tx) =>
+                tx.type === "patient_dispense" &&
+                (tx.status === "completed" || tx.status === "prescribed"),
         );
         if (!lastCompleted) {
             return {
@@ -1678,6 +1680,10 @@ export default function SingleLeadPage({
                                                                     <Badge className="bg-red-600 text-white text-[10px]">
                                                                         Voided
                                                                     </Badge>
+                                                                ) : tx.status === "prescribed" ? (
+                                                                    <Badge className="bg-blue-50 text-blue-700 border-blue-200 text-[10px]">
+                                                                        Prescribed (Awaiting Dispensary)
+                                                                    </Badge>
                                                                 ) : (
                                                                     <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]">
                                                                         {tx.payment_status}
@@ -1732,11 +1738,9 @@ export default function SingleLeadPage({
                                                                         x{item.qty_base} {item.base_unit_name}
                                                                     </span>{" "}
                                                                     <span className="font-mono text-[10px] text-muted-foreground">
-                                                                        (Batch {item.batch_number}
-                                                                        {item.expiry_date
-                                                                            ? ` · Exp ${item.expiry_date}`
-                                                                            : ""}
-                                                                        )
+                                                                        {item.batch_number
+                                                                            ? `(Batch ${item.batch_number}${item.expiry_date ? ` · Exp ${item.expiry_date}` : ""})`
+                                                                            : "(Pending dispensary batch)"}
                                                                     </span>
                                                                     {((item.dosage_slots &&
                                                                         item.dosage_slots.length > 0) ||
