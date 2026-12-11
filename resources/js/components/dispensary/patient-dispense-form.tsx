@@ -396,12 +396,12 @@ export function PatientDispenseForm({
                         <div>
                             <CardTitle className="text-base">
                                 {isLockedToPatient
-                                    ? "Patient Dispensary Entry"
+                                    ? "Prescription Details"
                                     : "New Issue / Dispense Entry"}
                             </CardTitle>
                             <CardDescription className="text-xs">
                                 {isLockedToPatient
-                                    ? "Dispense medicines directly for this patient with automatic FEFO batch selection."
+                                    ? "Select medicines, number of days, food timing, and dosage schedule."
                                     : "Choose Patient Dispense (separate medicine bill) or Clinic Use (zero charge)."}
                             </CardDescription>
                         </div>
@@ -632,7 +632,9 @@ export function PatientDispenseForm({
                         <div className="space-y-2.5">
                             <div className="flex items-center justify-between">
                                 <Label className="text-xs font-semibold">
-                                    Items to Dispense
+                                    {isLockedToPatient
+                                        ? "Prescribed Medicines"
+                                        : "Items to Dispense"}
                                 </Label>
                                 <Button
                                     type="button"
@@ -643,7 +645,9 @@ export function PatientDispenseForm({
                                     className="h-7 text-xs cursor-pointer"
                                 >
                                     <PlusIcon className="size-3 mr-1" />
-                                    Add Item Line
+                                    {isLockedToPatient
+                                        ? "Add Medicine"
+                                        : "Add Item Line"}
                                 </Button>
                             </div>
 
@@ -1009,11 +1013,12 @@ export function PatientDispenseForm({
                                 className="cursor-pointer"
                             >
                                 {isSubmitting
-                                    ? "Processing FEFO..."
-                                    : isLockedToPatient ||
-                                        mode === "patient_dispense"
-                                      ? "Confirm Patient Dispense & Issue Receipt"
-                                      : "Log Clinic Use Issue (₹0.00)"}
+                                    ? "Saving..."
+                                    : isLockedToPatient
+                                      ? "Save Prescription"
+                                      : mode === "patient_dispense"
+                                        ? "Confirm Patient Dispense & Issue Receipt"
+                                        : "Log Clinic Use Issue (₹0.00)"}
                             </Button>
                         </div>
                     </form>

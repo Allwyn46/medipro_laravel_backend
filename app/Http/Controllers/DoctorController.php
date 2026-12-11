@@ -108,6 +108,12 @@ class DoctorController extends Controller
 
         $doctor->update($updateData);
 
+        if (array_key_exists('is_active', $validated) && $validated['is_active'] !== null && $doctor->user) {
+            $doctor->user->update([
+                'is_active' => (bool) $validated['is_active'],
+            ]);
+        }
+
         if (! empty($validated['password']) && $doctor->user) {
             $doctor->user->update([
                 'password' => Hash::make($validated['password']),
@@ -126,8 +132,9 @@ class DoctorController extends Controller
      */
     public function destroy(int $id): JsonResponse
     {
-        $doctor = Doctor::findOrFail($id);
+        $doctor = Doctor::with('user')->findOrFail($id);
         $doctor->update(['is_active' => false]);
+        $doctor->user?->update(['is_active' => false]);
 
         return response()->json([
             'success' => true,

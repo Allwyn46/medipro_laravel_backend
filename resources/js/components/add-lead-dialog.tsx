@@ -99,6 +99,7 @@ export function AddLeadDialog({
     };
 
     const isDoctor = auth?.user?.role === "doctor" && !!auth?.doctor;
+    const isAdmin = (auth?.user?.role || auth?.role) === "admin";
     const availableDoctors = clinicDoctors && clinicDoctors.length > 0
         ? clinicDoctors.map((d) => ({ name: d.name, role: d.specialty }))
         : CLINIC_DOCTORS;
@@ -131,9 +132,9 @@ export function AddLeadDialog({
     const [isSubmitting, setIsSubmitting] = React.useState(false);
     const [error, setError] = React.useState<string | null>(null);
 
-    // Refresh active fields when dialog opens
+    // Refresh active fields when dialog opens (admin only; doctors use Inertia props)
     React.useEffect(() => {
-        if (!open) return;
+        if (!open || !isAdmin) return;
 
         let isMounted = true;
         const fetchFields = async () => {
@@ -155,7 +156,7 @@ export function AddLeadDialog({
         return () => {
             isMounted = false;
         };
-    }, [open]);
+    }, [open, isAdmin]);
 
     const handleServiceChange = (newService: string) => {
         setService(newService);

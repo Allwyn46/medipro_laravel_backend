@@ -111,6 +111,8 @@ import {
     TabsContent,
 } from "@/components/ui/tabs";
 import { BrandLogo } from "@/components/brand-logo";
+import api from "@/lib/api";
+import axios from "axios";
 import { toast } from "sonner";
 import Layout from "../layout/Layout";
 import type {
@@ -451,23 +453,9 @@ export default function SingleLeadPage({
         setIsSavingNote(true);
 
         try {
-            const res = await fetch(`/api/leads/${lead.id}/notes`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                },
-                body: JSON.stringify({
-                    note: noteText,
-                }),
+            const { data } = await api.post(`/api/leads/${lead.id}/notes`, {
+                note: noteText,
             });
-
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                throw new Error(err.message || "Failed to save note");
-            }
-
-            const data = await res.json();
             if (data.activity) {
                 setActivities((prev) => [data.activity, ...prev]);
             }
@@ -475,10 +463,13 @@ export default function SingleLeadPage({
             toast.success("Clinical Note Added", {
                 description: "Saved to lead activity history.",
             });
-        } catch (error: any) {
+        } catch (error: unknown) {
+            const msg = axios.isAxiosError(error)
+                ? (error.response?.data as { message?: string } | undefined)?.message
+                : undefined;
             console.error("Error saving note:", error);
             toast.error("Failed to save note", {
-                description: error.message || "Please try again.",
+                description: msg || "Please try again.",
             });
         } finally {
             setIsSavingNote(false);
@@ -505,33 +496,22 @@ export default function SingleLeadPage({
     const saveStatusUpdate = async (status: LeadStatus) => {
         setCurrentStatus(status);
         try {
-            const res = await fetch(`/api/leads/${lead.id}/status`, {
-                method: "PATCH",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                },
-                body: JSON.stringify({
-                    status,
-                }),
+            const { data } = await api.patch(`/api/leads/${lead.id}/status`, {
+                status,
             });
-
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                throw new Error(err.message || "Failed to update lead status");
-            }
-
-            const data = await res.json();
             if (data.activity) {
                 setActivities((prev) => [data.activity, ...prev]);
             }
             toast.success("Status Updated", {
                 description: `Lead status changed to ${status}.`,
             });
-        } catch (error: any) {
+        } catch (error: unknown) {
+            const msg = axios.isAxiosError(error)
+                ? (error.response?.data as { message?: string } | undefined)?.message
+                : undefined;
             console.error("Error updating status:", error);
             toast.error("Failed to update status", {
-                description: error.message || "Please try again.",
+                description: msg || "Please try again.",
             });
         }
     };
@@ -563,27 +543,13 @@ export default function SingleLeadPage({
 
         setIsSavingWon(true);
         try {
-            const res = await fetch(`/api/leads/${lead.id}/status`, {
-                method: "PATCH",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                },
-                body: JSON.stringify({
-                    status: "Confirmed patients",
-                    value: numericAmount,
-                    paid_amount: numericPaidAmount,
-                    payment_status: wonPaymentStatus,
-                    notes: wonNotes.trim() || undefined,
-                }),
+            const { data } = await api.patch(`/api/leads/${lead.id}/status`, {
+                status: "Confirmed patients",
+                value: numericAmount,
+                paid_amount: numericPaidAmount,
+                payment_status: wonPaymentStatus,
+                notes: wonNotes.trim() || undefined,
             });
-
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                throw new Error(err.message || "Failed to mark as confirmed patient");
-            }
-
-            const data = await res.json();
             setCurrentStatus("Confirmed patients");
             setCurrentValue(numericAmount);
             setCurrentPaidAmount(numericPaidAmount);
@@ -595,10 +561,13 @@ export default function SingleLeadPage({
             toast.success("Consultation Completed — Confirmed Patient!", {
                 description: `Total Value updated to ₹${numericAmount.toLocaleString()} (${wonPaymentStatus}). Saved to database.`,
             });
-        } catch (error: any) {
+        } catch (error: unknown) {
+            const msg = axios.isAxiosError(error)
+                ? (error.response?.data as { message?: string } | undefined)?.message
+                : undefined;
             console.error("Error saving confirmed patient consultation:", error);
             toast.error("Failed to confirm patient", {
-                description: error.message || "Please check your network and try again.",
+                description: msg || "Please check your network and try again.",
             });
         } finally {
             setIsSavingWon(false);
@@ -640,21 +609,9 @@ export default function SingleLeadPage({
         formData.append("file", selectedFile);
 
         try {
-            const res = await fetch(`/api/leads/${lead.id}/documents`, {
-                method: "POST",
-                headers: {
-                    Accept: "application/json",
-                    "X-Requested-With": "XMLHttpRequest",
-                },
-                body: formData,
+            const { data } = await api.post(`/api/leads/${lead.id}/documents`, formData, {
+                headers: { "Content-Type": "multipart/form-data" },
             });
-
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                throw new Error(err.message || "Failed to upload document");
-            }
-
-            const data = await res.json();
             if (data.document) {
                 setDocuments((prev) => [data.document, ...prev]);
             }
@@ -667,14 +624,16 @@ export default function SingleLeadPage({
                 fileInputRef.current.value = "";
             }
 
-            toast.success("Prescription Uploaded", {
+            toast.success("Scan / Report Uploaded", {
                 description: `${data.document.category} recorded for ${lead.name}.`,
             });
-        } catch (error: any) {
+        } catch (error: unknown) {
+            const msg = axios.isAxiosError(error)
+                ? (error.response?.data as { message?: string } | undefined)?.message
+                : undefined;
             console.error("Error uploading prescription:", error);
             toast.error("Upload Failed", {
-                description:
-                    error.message || "Please check your file and try again.",
+                description: msg || "Please check your file and try again.",
             });
         } finally {
             setIsUploading(false);
@@ -1085,7 +1044,7 @@ export default function SingleLeadPage({
                             className="cursor-pointer shadow-xs"
                         >
                             <PillIcon className="size-3.5 mr-1.5 text-primary" />
-                            Patient Dispensary
+                            Write Prescription
                         </Button>
 
                         <BookAppointmentDialog
@@ -1228,10 +1187,10 @@ export default function SingleLeadPage({
                             <CardHeader className="pb-3">
                                 <CardTitle className="text-base font-semibold flex items-center gap-2">
                                     <FileUpIcon className="size-4 text-primary" />
-                                    Prescription & Diagnostics
+                                    Scans &amp; Diagnostic Reports
                                 </CardTitle>
                                 <CardDescription>
-                                    Attach diagnostic reports, X-rays, lab results, or prescription slips.
+                                    Attach X-rays, MRI/CT scans, ultrasound, blood tests, lab reports, or clinical files.
                                 </CardDescription>
                             </CardHeader>
                             <div className="flex flex-col gap-3 px-4 pb-4">
@@ -1239,7 +1198,7 @@ export default function SingleLeadPage({
                                     {/* Field 1: Category Dropdown */}
                                     <div className="flex flex-col gap-1.5">
                                         <Label htmlFor="prescription-category" className="text-xs font-medium">
-                                            Prescription Category <span className="text-destructive">*</span>
+                                            Scan / Report Category <span className="text-destructive">*</span>
                                         </Label>
                                         <Select
                                             value={prescriptionCategory}
@@ -1248,7 +1207,7 @@ export default function SingleLeadPage({
                                             }}
                                         >
                                             <SelectTrigger id="prescription-category" className="w-full text-xs h-8">
-                                                <SelectValue placeholder="Select prescription type" />
+                                                <SelectValue placeholder="Select scan or report type" />
                                             </SelectTrigger>
                                             <SelectContent>
                                                 <SelectGroup>
@@ -1357,7 +1316,7 @@ export default function SingleLeadPage({
                                         ) : (
                                             <>
                                                 <PlusIcon className="size-3 mr-1" />
-                                                Upload Prescription
+                                                Upload Scan / Report
                                             </>
                                         )}
                                     </Button>
@@ -1416,14 +1375,14 @@ export default function SingleLeadPage({
                                     </TabsTrigger>
                                     <TabsTrigger value="prescriptions" className="text-xs gap-1.5 px-3">
                                         <FileTextIcon className="size-3.5" />
-                                        <span>Prescriptions</span>
+                                        <span>Scans &amp; Reports</span>
                                         <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0 h-4">
                                             {activeDocuments.length}
                                         </Badge>
                                     </TabsTrigger>
                                     <TabsTrigger value="dispensary" className="text-xs gap-1.5 px-3">
                                         <PillIcon className="size-3.5" />
-                                        <span>Dispensary History</span>
+                                        <span>Prescriptions</span>
                                         <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0 h-4">
                                             {dispenseTransactions.length}
                                         </Badge>
@@ -1520,10 +1479,10 @@ export default function SingleLeadPage({
                                     <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                                         <div>
                                             <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                                                Prescriptions & Diagnostic Documents
+                                                Scans &amp; Diagnostic Reports
                                             </h2>
                                             <p className="text-xs text-muted-foreground">
-                                                Diagnostic scans, lab tests, and clinical prescription files ({activeDocuments.length} records).
+                                                Diagnostic scans, blood tests, lab reports, and uploaded clinical files ({activeDocuments.length} records).
                                             </p>
                                         </div>
                                         <Badge variant="secondary" className="w-fit">
@@ -1537,10 +1496,10 @@ export default function SingleLeadPage({
                                                 <FileTextIcon className="size-6" />
                                             </div>
                                             <h3 className="text-sm font-semibold text-foreground">
-                                                No Prescriptions or Reports Uploaded
+                                                No Scans or Diagnostic Reports Uploaded
                                             </h3>
                                             <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-                                                Use the upload form on the left to attach patient X-rays, lab reports, or medication prescriptions.
+                                                Use the upload form on the left to attach patient X-rays, MRI/CT scans, blood tests, or lab reports.
                                             </p>
                                         </div>
                                     ) : (
@@ -1668,21 +1627,21 @@ export default function SingleLeadPage({
                                 </div>
                             </TabsContent>
 
-                            {/* Tab 3: Read-Only Dispensary History */}
+                            {/* Tab 3: Read-Only Prescriptions History */}
                             <TabsContent value="dispensary" className="mt-0">
                                 <div className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-xs">
                                     <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                                         <div>
                                             <h2 className="text-lg font-semibold tracking-tight text-foreground">
-                                                Dispensary &amp; Medicine Issue History
+                                                Prescriptions &amp; Medicine History
                                             </h2>
                                             <p className="text-xs text-muted-foreground">
-                                                Read-only pharmacy dispense receipts and clinic consumables billed separately from consultation fees.
+                                                Prescribed medicines, dosage instructions, and pharmacy receipts for this patient.
                                             </p>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <Badge variant="secondary" className="w-fit">
-                                                {dispenseTransactions.length} Receipts
+                                                {dispenseTransactions.length} Prescriptions
                                             </Badge>
                                             <Button
                                                 type="button"
@@ -1691,14 +1650,14 @@ export default function SingleLeadPage({
                                                 className="h-8 text-xs gap-1.5 cursor-pointer"
                                             >
                                                 <PillIcon className="size-3.5" />
-                                                <span>Patient Dispensary</span>
+                                                <span>Write Prescription</span>
                                             </Button>
                                         </div>
                                     </div>
 
                                     {dispenseTransactions.length === 0 ? (
                                         <div className="rounded-lg border border-dashed p-8 text-center text-xs text-muted-foreground">
-                                            No dispensary medicines or supplies have been issued for this patient yet.
+                                            No prescriptions recorded for this patient yet.
                                         </div>
                                     ) : (
                                         <div className="space-y-3">
@@ -2158,16 +2117,16 @@ export default function SingleLeadPage({
                 </DialogContent>
             </Dialog>
 
-            {/* Patient Dispensary Modal (Locked to Current Patient + Pre-filled Previously Dispensed Medicines) */}
+            {/* Write Prescription Modal (Locked to Current Patient + Pre-filled Previously Prescribed Medicines) */}
             <Dialog open={isDispensaryOpen} onOpenChange={setIsDispensaryOpen}>
                 <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto p-5 sm:p-6">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-base">
                             <PillIcon className="size-4 text-primary" />
-                            Patient Dispensary — {lead.name}
+                            Write Prescription — {lead.name}
                         </DialogTitle>
                         <DialogDescription className="text-xs">
-                            Locked to patient #{lead.id}. Previously dispensed medicines (if any) are automatically pre-filled for quick repeat dispensing.
+                            Prescribe medicines for patient #{lead.id}. Previously prescribed medicines (if any) are automatically pre-filled.
                         </DialogDescription>
                     </DialogHeader>
 

@@ -36,6 +36,7 @@ import {
     RefreshCwIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import api from "@/lib/api";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -327,14 +328,11 @@ export function AppointmentsTable({
 
     const handleConfirmAppointment = async (apt: Appointment) => {
         try {
-            await fetch(`/api/appointments/${apt.id}/confirm`, {
-                method: "POST",
-                headers: {
-                    Accept: "application/json",
-                },
-            });
+            await api.post(`/api/appointments/${apt.id}/confirm`);
         } catch (e) {
             console.error("Failed to confirm in database", e);
+            toast.error("Could not confirm appointment. Please refresh and try again.");
+            return;
         }
 
         const confirmedItem: Appointment = {
@@ -361,14 +359,11 @@ export function AppointmentsTable({
 
     const handleDeclineAppointment = async (apt: Appointment) => {
         try {
-            await fetch(`/api/appointments/${apt.id}/decline`, {
-                method: "POST",
-                headers: {
-                    Accept: "application/json",
-                },
-            });
+            await api.post(`/api/appointments/${apt.id}/decline`);
         } catch (e) {
             console.error("Failed to decline in database", e);
+            toast.error("Could not decline appointment. Please refresh and try again.");
+            return;
         }
 
         const updatedPending = pendingAppointments.filter((p) => p.id !== apt.id);
@@ -385,14 +380,11 @@ export function AppointmentsTable({
 
     const handleResetDemo = async () => {
         try {
-            await fetch("/api/appointments/reset-demo", {
-                method: "POST",
-                headers: {
-                    Accept: "application/json",
-                },
-            });
+            await api.post("/api/appointments/reset-demo");
         } catch (e) {
             console.error("Failed to reset demo in database", e);
+            toast.error("Could not reset demo appointments.");
+            return;
         }
 
         if (typeof window !== "undefined") {

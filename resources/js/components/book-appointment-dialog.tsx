@@ -40,6 +40,8 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import api from "@/lib/api";
+import axios from "axios";
 import { cn } from "@/lib/utils";
 
 export interface BookAppointmentDialogInitialData {
@@ -543,30 +545,18 @@ export function BookAppointmentDialog({
             `${patientName.trim().toLowerCase().replace(/\s+/g, ".")}@example.com`;
 
         try {
-            const response = await fetch("/api/appointments", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                },
-                body: JSON.stringify({
-                    patientName: patientName.trim(),
-                    patientEmail,
-                    patientPhone: phone.trim(),
-                    service,
-                    doctor,
-                    date: dateFormatted,
-                    time: timeSlot,
-                    leadId: selectedPatientId || undefined,
-                    notes: notes.trim() || "Booked by clinic staff via dashboard.",
-                    source: "Staff Booking",
-                }),
+            await api.post("/api/appointments", {
+                patientName: patientName.trim(),
+                patientEmail,
+                patientPhone: phone.trim(),
+                service,
+                doctor,
+                date: dateFormatted,
+                time: timeSlot,
+                leadId: selectedPatientId || undefined,
+                notes: notes.trim() || "Booked by clinic staff via dashboard.",
+                source: "Staff Booking",
             });
-
-            if (!response.ok) {
-                const errData = await response.json().catch(() => ({}));
-                throw new Error(errData.message || `Server returned ${response.status}`);
-            }
 
             toast.success("Appointment Scheduled Successfully!", {
                 description: `${patientName.trim()} scheduled with ${doctor} for ${dateFormatted} at ${timeSlot}. Confirmation reminder emails sent to patient and doctor.`,
@@ -583,10 +573,13 @@ export function BookAppointmentDialog({
             }
             setOpen(false);
             resetForm();
-        } catch (error: any) {
+        } catch (error: unknown) {
+            const msg = axios.isAxiosError(error)
+                ? (error.response?.data as { message?: string } | undefined)?.message
+                : undefined;
             console.error("Booking error:", error);
             toast.error("Failed to book appointment", {
-                description: error.message || "Please check your network and try again.",
+                description: msg || "Please check your network and try again.",
             });
         } finally {
             setIsSubmitting(false);

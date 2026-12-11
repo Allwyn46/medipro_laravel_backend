@@ -8,7 +8,6 @@ use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Lead;
 use App\Models\LeadActivity;
-use App\Models\User;
 use App\Services\AppointmentExpirationService;
 use Database\Seeders\AppointmentSeeder;
 use Database\Seeders\LeadSeeder;
@@ -412,7 +411,7 @@ class AppointmentController extends Controller
         $validated = $request->validate([
             'date' => ['sometimes', 'string'],
             'time' => ['sometimes', 'string'],
-            'doctor_id' => ['sometimes', 'nullable', 'integer', 'exists:users,id'],
+            'doctor_id' => ['sometimes', 'nullable', 'integer', 'exists:doctors,id'],
             'doctor' => ['sometimes', 'nullable', 'string'],
             'room' => ['sometimes', 'nullable', 'string'],
             'service' => ['sometimes', 'nullable', 'string'],
@@ -423,9 +422,9 @@ class AppointmentController extends Controller
 
         // If doctor_id changed, sync doctor name
         if (isset($validated['doctor_id']) && ! empty($validated['doctor_id'])) {
-            $docUser = User::find($validated['doctor_id']);
-            if ($docUser) {
-                $validated['doctor'] = $docUser->name;
+            $docProfile = Doctor::find($validated['doctor_id']);
+            if ($docProfile) {
+                $validated['doctor'] = $docProfile->name;
             }
         }
 

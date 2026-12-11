@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 
 import { BrandLogo } from "@/components/brand-logo";
+import api from "@/lib/api";
+import axios from "axios";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -486,30 +488,25 @@ export default function Welcome({
         };
 
         try {
-            const response = await fetch("/api/appointments", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                },
-                body: JSON.stringify({
-                    patientName: newBooking.patientName,
-                    patientEmail: newBooking.patientEmail,
-                    patientPhone: newBooking.patientPhone,
-                    service: newBooking.service,
-                    doctor: newBooking.doctor,
-                    date: newBooking.date,
-                    time: newBooking.time,
-                    notes: newBooking.notes,
-                    source: "Website Booking",
-                }),
+            await api.post("/api/appointments", {
+                patientName: newBooking.patientName,
+                patientEmail: newBooking.patientEmail,
+                patientPhone: newBooking.patientPhone,
+                service: newBooking.service,
+                doctor: newBooking.doctor,
+                date: newBooking.date,
+                time: newBooking.time,
+                notes: newBooking.notes,
+                source: "Website Booking",
             });
-
-            if (!response.ok) {
-                throw new Error("Booking request could not be completed.");
-            }
-        } catch (error) {
+        } catch (error: unknown) {
+            const msg = axios.isAxiosError(error)
+                ? (error.response?.data as { message?: string } | undefined)?.message
+                : undefined;
             console.error("Failed to save booking to database", error);
+            setIsSubmitting(false);
+            setFormError(msg || "Booking request could not be completed. Please try again.");
+            return;
         }
 
         try {
