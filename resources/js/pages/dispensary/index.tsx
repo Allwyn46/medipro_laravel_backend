@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import Layout from "../layout/Layout";
 import api from "@/lib/api";
 import { PatientDispenseForm } from "@/components/dispensary/patient-dispense-form";
+import { PrescribedDispenseDialog } from "@/components/dispensary/prescribed-dispense-dialog";
 import { index as inventoryIndex } from "@/actions/App/Http/Controllers/InventoryController";
 import {
     dispensePrescription,
@@ -95,13 +96,6 @@ function paymentBadge(status: string) {
             </Badge>
         );
     }
-    if (status === "Partially Paid") {
-        return (
-            <Badge className="bg-amber-50 text-amber-800 border-amber-300 text-[10px]">
-                Partially Paid
-            </Badge>
-        );
-    }
     if (status === "Pending") {
         return (
             <Badge className="bg-red-50 text-red-700 border-red-200 text-[10px]">
@@ -125,15 +119,13 @@ export default function DispensaryPage({
     canFreeDispense,
 }: Props) {
     const [isSubmitting, setIsSubmitting] = React.useState(false);
+    const [isDispenseMedicineOpen, setIsDispenseMedicineOpen] =
+        React.useState(false);
 
     // Fulfill doctor prescription dialog
     const [rxModal, setRxModal] = React.useState<DispenseTransaction | null>(
         null,
     );
-    const [rxPayStatus, setRxPayStatus] = React.useState<
-        "Paid" | "Partially Paid" | "Pending"
-    >("Paid");
-    const [rxPaidAmount, setRxPaidAmount] = React.useState("");
     const [rxPayMethod, setRxPayMethod] = React.useState("Cash");
     const [rxNotes, setRxNotes] = React.useState("");
 
@@ -153,8 +145,6 @@ export default function DispensaryPage({
 
     const openDispenseModal = (rx: DispenseTransaction) => {
         setRxModal(rx);
-        setRxPayStatus("Paid");
-        setRxPaidAmount("");
         setRxPayMethod("Cash");
         setRxNotes("");
     };
@@ -165,13 +155,10 @@ export default function DispensaryPage({
         setIsSubmitting(true);
         try {
             const payload: Record<string, unknown> = {
-                payment_status: rxPayStatus,
+                payment_status: "Paid",
                 payment_method: rxPayMethod,
                 notes: rxNotes.trim() || null,
             };
-            if (rxPayStatus === "Partially Paid") {
-                payload.paid_amount = Number(rxPaidAmount || 0);
-            }
             const res = await api.post(
                 dispensePrescription.url({ id: rxModal.id }),
                 payload,
@@ -263,7 +250,7 @@ export default function DispensaryPage({
         <Layout>
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6 w-full">
                 {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                         <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
                             <PillIcon className="size-6 text-primary" />
@@ -276,8 +263,8 @@ export default function DispensaryPage({
                         </p>
                     </div>
 
-                    {canFreeDispense && (
-                        <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        {canFreeDispense && (
                             <Button
                                 variant="outline"
                                 render={
@@ -290,8 +277,16 @@ export default function DispensaryPage({
                                 <BoxesIcon className="size-3.5" />
                                 Back to Stock &amp; Batches
                             </Button>
-                        </div>
-                    )}
+                        )}
+                        <Button
+                            type="button"
+                            onClick={() => setIsDispenseMedicineOpen(true)}
+                            className="bg-primary text-primary-foreground text-xs cursor-pointer"
+                        >
+                            <PillIcon className="size-3.5 mr-1.5" />
+                            Dispense Medicine
+                        </Button>
+                    </div>
                 </div>
 
                 {/* No Returns Policy Banner */}
@@ -724,29 +719,12 @@ export default function DispensaryPage({
                             </div>
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-1">
-                                    <Label className="text-xs">Payment Status</Label>
-                                    <Select
-                                        value={rxPayStatus}
-                                        onValueChange={(v) =>
-                                            setRxPayStatus(
-                                                (v as
-                                                    | "Paid"
-                                                    | "Partially Paid"
-                                                    | "Pending") || "Paid",
-                                            )
-                                        }
-                                    >
-                                        <SelectTrigger className="w-full h-9 text-xs">
-                                            <SelectValue>{rxPayStatus}</SelectValue>
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="Paid">Paid</SelectItem>
-                                            <SelectItem value="Partially Paid">
-                                                Partially Paid
-                                            </SelectItem>
-                                            <SelectItem value="Pending">Pending</SelectItem>
-                                        </SelectContent>
-                                    </Select>
+                                    <Label className="text-xs">Payment</Label>
+                                    <Input
+                                        value="Paid (Full Bill Required)"
+                                        readOnly
+                                        className="h-9 text-xs bg-muted/40"
+                                    />
                                 </div>
                                 <div className="space-y-1">
                                     <Label className="text-xs">Payment Method</Label>
@@ -768,24 +746,6 @@ export default function DispensaryPage({
                                     </Select>
                                 </div>
                             </div>
-                            {rxPayStatus === "Partially Paid" && (
-                                <div className="space-y-1">
-                                    <Label className="text-xs">
-                                        Amount Collected (₹)
-                                    </Label>
-                                    <Input
-                                        type="number"
-                                        step="0.01"
-                                        min={0.01}
-                                        max={rxModal?.total_amount ?? 0}
-                                        value={rxPaidAmount}
-                                        onChange={(e) =>
-                                            setRxPaidAmount(e.target.value)
-                                        }
-                                        required
-                                    />
-                                </div>
-                            )}
                             <div className="space-y-1">
                                 <Label className="text-xs">
                                     Counter Notes (Optional)
@@ -834,16 +794,13 @@ export default function DispensaryPage({
                             className="space-y-3"
                         >
                             <div className="space-y-1">
-                                <Label>Amount Received (₹)</Label>
+                                <Label>Full Balance Amount (₹)</Label>
                                 <Input
                                     type="number"
                                     step="0.01"
-                                    min={0.01}
-                                    max={paymentModalTx?.balance_due ?? 0}
                                     value={settleAmount}
-                                    onChange={(e) =>
-                                        setSettleAmount(e.target.value)
-                                    }
+                                    readOnly
+                                    className="bg-muted/40"
                                     required
                                 />
                             </div>
@@ -949,6 +906,12 @@ export default function DispensaryPage({
                         </form>
                     </DialogContent>
                 </Dialog>
+
+                <PrescribedDispenseDialog
+                    open={isDispenseMedicineOpen}
+                    onOpenChange={setIsDispenseMedicineOpen}
+                    onSuccess={() => router.reload()}
+                />
             </div>
         </Layout>
     );

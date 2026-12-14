@@ -169,8 +169,6 @@ function getPaymentBadgeClass(status?: string) {
     switch (status) {
         case "Paid":
             return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800";
-        case "Partially Paid":
-            return "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800";
         case "Pending":
         default:
             return "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800";
@@ -288,6 +286,8 @@ export default function SingleLeadPage({
     dispenseTransactions = [],
     dispensaryItems = [],
     dispensaryDoctors = [],
+    opdVisits = [],
+    canEditClinical = true,
 }: {
     lead: Lead;
     allLeads?: Lead[];
@@ -296,6 +296,17 @@ export default function SingleLeadPage({
     dispenseTransactions?: DispenseTransaction[];
     dispensaryItems?: InventoryItem[];
     dispensaryDoctors?: DispensaryDoctorOption[];
+    opdVisits?: Array<{
+        id: number;
+        visit_number: string;
+        token_number: number;
+        visit_date: string;
+        visit_type: string;
+        queue_status: string;
+        consultation?: { final_diagnosis?: string | null; provisional_diagnosis?: string | null; follow_up_date?: string | null } | null;
+        pdf_urls: { prescription: string; receipt: string; summary: string };
+    }>;
+    canEditClinical?: boolean;
 }) {
     const [isDispensaryOpen, setIsDispensaryOpen] = React.useState(false);
 
@@ -418,12 +429,11 @@ export default function SingleLeadPage({
     const [wonAmount, setWonAmount] = React.useState(
         String(lead.value || 1500)
     );
-    const [wonPaidAmount, setWonPaidAmount] = React.useState(
-        String(lead.paid_amount ?? lead.paidAmount ?? 0)
-    );
     const [wonPaymentStatus, setWonPaymentStatus] =
         React.useState<PaymentStatus>(
-            lead.payment_status || lead.paymentStatus || "Paid"
+            (lead.payment_status || lead.paymentStatus) === "Paid"
+                ? "Paid"
+                : "Pending"
         );
     const [wonNotes, setWonNotes] = React.useState("");
     const [isSavingWon, setIsSavingWon] = React.useState(false);
@@ -485,7 +495,6 @@ export default function SingleLeadPage({
             status === "Confirmed Patients"
         ) {
             setWonAmount(String(currentValue || 1500));
-            setWonPaidAmount(String(currentPaidAmount || 0));
             setWonPaymentStatus("Paid");
             setWonNotes("");
             setIsWonDialogOpen(true);
@@ -527,28 +536,13 @@ export default function SingleLeadPage({
         }
 
         const numericPaidAmount =
-            wonPaymentStatus === "Paid"
-                ? numericAmount
-                : wonPaymentStatus === "Pending"
-                  ? 0
-                  : parseFloat(wonPaidAmount || "0");
-
-        if (
-            wonPaymentStatus === "Partially Paid" &&
-            (isNaN(numericPaidAmount) ||
-                numericPaidAmount < 0 ||
-                numericPaidAmount > numericAmount)
-        ) {
-            toast.error("Paid amount must be between ₹0 and Total Amount");
-            return;
-        }
+            wonPaymentStatus === "Paid" ? numericAmount : 0;
 
         setIsSavingWon(true);
         try {
             const { data } = await api.patch(`/api/leads/${lead.id}/status`, {
                 status: "Confirmed patients",
                 value: numericAmount,
-                paid_amount: numericPaidAmount,
                 payment_status: wonPaymentStatus,
                 notes: wonNotes.trim() || undefined,
             });
@@ -953,6 +947,11 @@ export default function SingleLeadPage({
                                 <h1 className="text-2xl font-bold tracking-tight text-foreground">
                                     {lead.name}
                                 </h1>
+                                {lead.uhid && (
+                                    <Badge variant="secondary" className="font-mono text-xs">
+                                        {lead.uhid}
+                                    </Badge>
+                                )}
                                 <Badge
                                     variant="outline"
                                     className={`font-medium ${getStatusBadgeClass(currentStatus)}`}
@@ -997,57 +996,61 @@ export default function SingleLeadPage({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        {/* Status Switcher Dropdown */}
-                        <DropdownMenu>
-                            <DropdownMenuTrigger
-                                render={
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="cursor-pointer gap-1.5"
-                                    >
-                                        <ArrowUpDownIcon className="size-3.5 text-muted-foreground" />
-                                        <span>Change Status</span>
-                                        <ChevronDownIcon className="size-3 text-muted-foreground" />
-                                    </Button>
-                                }
-                            />
-                            <DropdownMenuContent align="end" className="w-52">
-                                {(
-                                    [
-                                        "New patients",
-                                        "Contacted patients",
-                                        "Consultation Scheduled",
-                                        "Follow up patients",
-                                        "Confirmed patients",
-                                        "Reschedule",
-                                    ] as LeadStatus[]
-                                ).map((st) => (
-                                    <DropdownMenuItem
-                                        key={st}
-                                        onClick={() => handleStatusSelect(st)}
-                                        className="text-xs cursor-pointer"
-                                    >
-                                        <Badge
-                                            variant="outline"
-                                            className={`mr-2 ${getStatusBadgeClass(st)}`}
-                                        >
-                                            {st}
-                                        </Badge>
-                                    </DropdownMenuItem>
-                                ))}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
+                        {canEditClinical && (
+                            <>
+                                {/* Status Switcher Dropdown */}
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger
+                                        render={
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                className="cursor-pointer gap-1.5"
+                                            >
+                                                <ArrowUpDownIcon className="size-3.5 text-muted-foreground" />
+                                                <span>Change Status</span>
+                                                <ChevronDownIcon className="size-3 text-muted-foreground" />
+                                            </Button>
+                                        }
+                                    />
+                                    <DropdownMenuContent align="end" className="w-52">
+                                        {(
+                                            [
+                                                "New patients",
+                                                "Contacted patients",
+                                                "Consultation Scheduled",
+                                                "Follow up patients",
+                                                "Confirmed patients",
+                                                "Reschedule",
+                                            ] as LeadStatus[]
+                                        ).map((st) => (
+                                            <DropdownMenuItem
+                                                key={st}
+                                                onClick={() => handleStatusSelect(st)}
+                                                className="text-xs cursor-pointer"
+                                            >
+                                                <Badge
+                                                    variant="outline"
+                                                    className={`mr-2 ${getStatusBadgeClass(st)}`}
+                                                >
+                                                    {st}
+                                                </Badge>
+                                            </DropdownMenuItem>
+                                        ))}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
 
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setIsDispensaryOpen(true)}
-                            className="cursor-pointer shadow-xs"
-                        >
-                            <PillIcon className="size-3.5 mr-1.5 text-primary" />
-                            Write Prescription
-                        </Button>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setIsDispensaryOpen(true)}
+                                    className="cursor-pointer shadow-xs"
+                                >
+                                    <PillIcon className="size-3.5 mr-1.5 text-primary" />
+                                    Write Prescription
+                                </Button>
+                            </>
+                        )}
 
                         <BookAppointmentDialog
                             lockPatient
@@ -1122,17 +1125,6 @@ export default function SingleLeadPage({
                                         {currentPaymentStatus}
                                     </Badge>
                                 </div>
-                                {currentPaymentStatus === "Partially Paid" && (
-                                    <div className="flex items-center justify-between py-1 border-b">
-                                        <span className="flex items-center gap-1.5 text-muted-foreground">
-                                            <IndianRupeeIcon className="size-4" />
-                                            Amount Paid / Balance Due
-                                        </span>
-                                        <span className="font-medium text-foreground tabular-nums">
-                                            ₹{currentPaidAmount.toLocaleString()} / ₹{Math.max(0, currentValue - currentPaidAmount).toLocaleString()}
-                                        </span>
-                                    </div>
-                                )}
                                 <div className="flex items-center justify-between py-1 border-b">
                                     <span className="flex items-center gap-1.5 text-muted-foreground">
                                         <UserIcon className="size-4" />
@@ -1341,24 +1333,26 @@ export default function SingleLeadPage({
                                     {lead.notes || "No additional notes provided."}
                                 </p>
 
-                                <form onSubmit={handleAddNote} className="flex flex-col gap-2 pt-2">
-                                    <Input
-                                        placeholder="Add quick clinical note..."
-                                        value={newNote}
-                                        onChange={(e) => setNewNote(e.target.value)}
-                                        className="text-xs h-8"
-                                    />
-                                    <Button
-                                        type="submit"
-                                        size="sm"
-                                        variant="outline"
-                                        className="self-end text-xs"
-                                        disabled={!newNote.trim() || isSavingNote}
-                                    >
-                                        <PlusIcon className="size-3 mr-1" />
-                                        {isSavingNote ? "Saving..." : "Save Note"}
-                                    </Button>
-                                </form>
+                                {canEditClinical && (
+                                    <form onSubmit={handleAddNote} className="flex flex-col gap-2 pt-2">
+                                        <Input
+                                            placeholder="Add quick clinical note..."
+                                            value={newNote}
+                                            onChange={(e) => setNewNote(e.target.value)}
+                                            className="text-xs h-8"
+                                        />
+                                        <Button
+                                            type="submit"
+                                            size="sm"
+                                            variant="outline"
+                                            className="self-end text-xs"
+                                            disabled={!newNote.trim() || isSavingNote}
+                                        >
+                                            <PlusIcon className="size-3 mr-1" />
+                                            {isSavingNote ? "Saving..." : "Save Note"}
+                                        </Button>
+                                    </form>
+                                )}
                             </div>
                         </Card>
                     </div>
@@ -1387,6 +1381,13 @@ export default function SingleLeadPage({
                                         <span>Prescriptions</span>
                                         <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0 h-4">
                                             {dispenseTransactions.length}
+                                        </Badge>
+                                    </TabsTrigger>
+                                    <TabsTrigger value="opd" className="text-xs gap-1.5 px-3">
+                                        <StethoscopeIcon className="size-3.5" />
+                                        <span>OPD Visits &amp; PDFs</span>
+                                        <Badge variant="secondary" className="ml-1 text-[10px] px-1.5 py-0 h-4">
+                                            {opdVisits.length}
                                         </Badge>
                                     </TabsTrigger>
                                 </TabsList>
@@ -1773,6 +1774,55 @@ export default function SingleLeadPage({
                                     )}
                                 </div>
                             </TabsContent>
+
+                            {/* Tab 4: OPD Visits & Printable PDFs */}
+                            <TabsContent value="opd" className="mt-0">
+                                <div className="flex flex-col gap-3 rounded-xl border bg-card p-5 shadow-xs">
+                                    <div className="flex items-center justify-between">
+                                        <div>
+                                            <h2 className="text-lg font-semibold tracking-tight">
+                                                OPD Visits &amp; Printable Documents
+                                            </h2>
+                                            <p className="text-xs text-muted-foreground">
+                                                Separate Prescription Slips, Consultation Receipts, and Visit Summaries.
+                                            </p>
+                                        </div>
+                                        <Button variant="outline" size="sm" render={<Link href="/opd" />}>
+                                            Open OPD Desk
+                                        </Button>
+                                    </div>
+                                    {opdVisits.length === 0 ? (
+                                        <div className="rounded-lg border border-dashed py-8 text-center text-xs text-muted-foreground">
+                                            No OPD visits checked in for this patient yet.
+                                        </div>
+                                    ) : (
+                                        opdVisits.map((ov) => (
+                                            <div key={ov.id} className="rounded-lg border p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                                                <div>
+                                                    <div className="font-semibold">
+                                                        {ov.visit_number} (Token #{ov.token_number}) — {ov.visit_date}
+                                                    </div>
+                                                    <div className="text-muted-foreground">
+                                                        Type: {ov.visit_type} · Status: {ov.queue_status}
+                                                        {ov.consultation?.follow_up_date ? ` · Follow-up: ${ov.consultation.follow_up_date}` : ""}
+                                                    </div>
+                                                </div>
+                                                <div className="flex flex-wrap gap-2">
+                                                    <a href={ov.pdf_urls.prescription} target="_blank" rel="noreferrer" className="rounded border px-2.5 py-1 hover:bg-muted">
+                                                        Prescription PDF
+                                                    </a>
+                                                    <a href={ov.pdf_urls.receipt} target="_blank" rel="noreferrer" className="rounded border px-2.5 py-1 hover:bg-muted">
+                                                        Consultation Receipt PDF
+                                                    </a>
+                                                    <a href={ov.pdf_urls.summary} target="_blank" rel="noreferrer" className="rounded border px-2.5 py-1 hover:bg-muted">
+                                                        Visit Summary PDF
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+                            </TabsContent>
                         </Tabs>
                     </div>
                 </div>
@@ -1845,53 +1895,16 @@ export default function SingleLeadPage({
                                                 Paid (Full payment received)
                                             </span>
                                         </SelectItem>
-                                        <SelectItem value="Partially Paid" className="text-xs">
-                                            <span className="flex items-center gap-2">
-                                                <span className="size-2 rounded-full bg-amber-500" />
-                                                Partially Paid (Deposit / advance received)
-                                            </span>
-                                        </SelectItem>
                                         <SelectItem value="Pending" className="text-xs">
                                             <span className="flex items-center gap-2">
                                                 <span className="size-2 rounded-full bg-blue-500" />
-                                                Pending (Awaiting invoice payment)
+                                                Pending (Awaiting full payment)
                                             </span>
                                         </SelectItem>
                                     </SelectGroup>
                                 </SelectContent>
                             </Select>
                         </div>
-
-                        {wonPaymentStatus === "Partially Paid" && (
-                            <div className="flex flex-col gap-1.5">
-                                <Label htmlFor="wonPaidAmount" className="text-xs font-medium">
-                                    Paid Amount So Far (₹) <span className="text-destructive">*</span>
-                                </Label>
-                                <div className="relative">
-                                    <IndianRupeeIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-                                    <Input
-                                        id="wonPaidAmount"
-                                        type="number"
-                                        min="0"
-                                        max={wonAmount || undefined}
-                                        step="50"
-                                        required
-                                        placeholder="Enter advance or partial payment received"
-                                        value={wonPaidAmount}
-                                        onChange={(e) => setWonPaidAmount(e.target.value)}
-                                        className="pl-8 text-xs h-8"
-                                    />
-                                </div>
-                                <p className="text-[11px] text-muted-foreground">
-                                    Remaining balance due: ₹
-                                    {Math.max(
-                                        0,
-                                        (parseFloat(wonAmount || "0") || 0) -
-                                            (parseFloat(wonPaidAmount || "0") || 0)
-                                    ).toLocaleString()}
-                                </p>
-                            </div>
-                        )}
 
                         {/* Optional Remarks */}
                         <div className="flex flex-col gap-1.5">

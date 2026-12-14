@@ -137,7 +137,7 @@ test('authenticated users can add clinical notes to lead', function () {
 });
 
 test('authenticated users can create a new patient lead with custom attributes', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->admin()->create();
 
     LeadFormField::create([
         'label' => 'Insurance Provider',
@@ -272,7 +272,7 @@ test('authenticated users can update lead status to Confirmed patients, Follow u
 });
 
 test('lead can be created with new patient statuses', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->admin()->create();
 
     $response = $this->actingAs($user)->postJson(route('leads.store'), [
         'name' => 'Priya Patel',
@@ -289,8 +289,8 @@ test('lead can be created with new patient statuses', function () {
     expect(Lead::where('name', 'Priya Patel')->first()->status)->toBe('New patients');
 });
 
-test('lead creation enforces mandatory age and blood group fields', function () {
-    $user = User::factory()->create();
+test('lead creation enforces mandatory age or dob field', function () {
+    $user = User::factory()->admin()->create();
 
     $response = $this->actingAs($user)->postJson(route('leads.store'), [
         'name' => 'Meera Nair',
@@ -302,5 +302,5 @@ test('lead creation enforces mandatory age and blood group fields', function () 
     ]);
 
     $response->assertUnprocessable();
-    $response->assertJsonValidationErrors(['age', 'blood_group']);
+    $response->assertJsonValidationErrors(['age']);
 });

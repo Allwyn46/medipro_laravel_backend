@@ -162,10 +162,6 @@ export function PatientDispenseForm({
         initialDoctorId ? String(initialDoctorId) : "",
     );
     const [departmentOrRoom, setDepartmentOrRoom] = React.useState("");
-    const [paymentStatus, setPaymentStatus] = React.useState<
-        "Paid" | "Partially Paid" | "Pending"
-    >("Paid");
-    const [paidAmount, setPaidAmount] = React.useState("");
     const [paymentMethod, setPaymentMethod] = React.useState("Cash");
     const [notes, setNotes] = React.useState("");
 
@@ -344,11 +340,8 @@ export function PatientDispenseForm({
             if (isLockedToPatient) {
                 payload.payment_status = "Pending";
             } else if (mode === "patient_dispense") {
-                payload.payment_status = paymentStatus;
+                payload.payment_status = "Paid";
                 payload.payment_method = paymentMethod;
-                if (paymentStatus === "Partially Paid") {
-                    payload.paid_amount = Number(paidAmount || 0);
-                }
             }
 
             const res = await api.post<{
@@ -358,7 +351,6 @@ export function PatientDispenseForm({
 
             toast.success(res.data.message || "Dispensary record logged.");
             setNotes("");
-            setPaidAmount("");
             setDepartmentOrRoom("");
             if (!isLockedToPatient && items.length > 0) {
                 setCart([
@@ -892,61 +884,18 @@ export function PatientDispenseForm({
 
                         {/* Separate Dispensary Payment Controls (Counter Mode Only) */}
                         {!isLockedToPatient && mode === "patient_dispense" && (
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-lg border p-3.5 bg-muted/20">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border p-3.5 bg-muted/20">
                                 <div className="space-y-1">
                                     <Label className="text-xs font-semibold flex items-center gap-1">
                                         <IndianRupeeIcon className="size-3.5" />
-                                        Dispensary Payment Status
+                                        Full Bill Settlement
                                     </Label>
-                                    <Select
-                                        value={paymentStatus}
-                                        onValueChange={(v) =>
-                                            setPaymentStatus(
-                                                (v as
-                                                    | "Paid"
-                                                    | "Partially Paid"
-                                                    | "Pending") || "Paid",
-                                            )
-                                        }
-                                    >
-                                        <SelectTrigger className="w-full h-9 text-xs bg-background">
-                                            <SelectValue>
-                                                {paymentStatus}
-                                            </SelectValue>
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="Paid">
-                                                Paid
-                                            </SelectItem>
-                                            <SelectItem value="Partially Paid">
-                                                Partially Paid
-                                            </SelectItem>
-                                            <SelectItem value="Pending">
-                                                Pending
-                                            </SelectItem>
-                                        </SelectContent>
-                                    </Select>
+                                    <Input
+                                        value="Paid (Full Amount Required)"
+                                        readOnly
+                                        className="h-9 text-xs bg-muted/40"
+                                    />
                                 </div>
-
-                                {paymentStatus === "Partially Paid" && (
-                                    <div className="space-y-1">
-                                        <Label className="text-xs">
-                                            Amount Collected Now (₹)
-                                        </Label>
-                                        <Input
-                                            type="number"
-                                            step="0.01"
-                                            min={0.01}
-                                            value={paidAmount}
-                                            onChange={(e) =>
-                                                setPaidAmount(e.target.value)
-                                            }
-                                            placeholder="e.g. 100"
-                                            className="h-9 text-xs bg-background"
-                                            required
-                                        />
-                                    </div>
-                                )}
 
                                 <div className="space-y-1">
                                     <Label className="text-xs">

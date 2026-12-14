@@ -55,15 +55,16 @@ test('inventory and dispensary roles are strictly separated and isolated from cl
         $this->actingAs($roleUser)->get(route('patients.index'))->assertForbidden();
         $this->actingAs($roleUser)->get(route('reports.index'))->assertForbidden();
         $this->actingAs($roleUser)->get(route('settings.staff'))->assertForbidden();
-        $this->actingAs($roleUser)->get(route('inventory.patients.search'))->assertForbidden();
     }
 
-    // Inventory-only role can access /inventory, blocked from /dispensary
+    // Inventory-only role can access /inventory, blocked from /dispensary & patient search
     $this->actingAs($inventoryOnly)->get(route('inventory.index'))->assertOk();
     $this->actingAs($inventoryOnly)->get(route('dispensary.index'))->assertForbidden();
+    $this->actingAs($inventoryOnly)->get(route('inventory.patients.search'))->assertForbidden();
 
-    // Prescription Dispensary role can access /dispensary, blocked from /inventory & direct free-issue dispense
+    // Prescription Dispensary role can access /dispensary & search patients, blocked from /inventory & unprescribed free dispense
     $this->actingAs($dispensaryOnly)->get(route('dispensary.index'))->assertOk();
+    $this->actingAs($dispensaryOnly)->get(route('inventory.patients.search'))->assertOk();
     $this->actingAs($dispensaryOnly)->get(route('inventory.index'))->assertForbidden();
     $this->actingAs($dispensaryOnly)->postJson(route('inventory.dispense'), [
         'type' => 'patient_dispense',
@@ -343,12 +344,48 @@ test('doctor prescribes medicines with food and schedule, and dispensary staff f
         'payment_status' => 'Paid',
     ])->assertForbidden();
 
-    // Prescription Dispensary user dispenses the doctor's prescription with partial payment
-    $fulfillRes = $this->actingAs($dispensaryStaff)->postJson(route('inventory.prescriptions.dispense', ['id' => $rxId]), [
+    // Prescription Dispensary auto-fetches only prescribed medicines for the patient & rejects unprescribed items
+    $unprescribed = InventoryItem::create([
+        'sku' => 'MED-UNPRESC',
+        'name' => 'Vitamin C 500mg',
+        'category' => 'medicine',
+        'base_unit_name' => 'Tablet',
+        'units_per_pack' => 10,
+        'selling_price_base' => 5,
+        'reorder_level_base' => 5,
+        'is_active' => true,
+        'created_by' => $inventoryUser->id,
+    ]);
+
+    $fetchRxRes = $this->actingAs($dispensaryStaff)->getJson(route('inventory.patients.prescriptions', ['id' => $lead->id]))
+        ->assertOk()
+        ->assertJsonCount(1, 'prescribed_items')
+        ->assertJsonPath('prescribed_items.0.item_id', $item->id)
+        ->assertJsonPath('prescribed_items.0.prescribed_qty_base', 8);
+
+    // Reject unprescribed medicine submission via dispense-prescribed
+    $this->actingAs($dispensaryStaff)->postJson(route('inventory.patients.dispense-prescribed', ['id' => $lead->id]), [
+        'prescription_id' => $rxId,
+        'payment_status' => 'Paid',
+        'items' => [['item_id' => $unprescribed->id, 'packs' => 0, 'loose_units' => 2]],
+    ])->assertStatus(422);
+
+    // Reject Partially Paid on dispensary counter
+    $this->actingAs($dispensaryStaff)->postJson(route('inventory.patients.dispense-prescribed', ['id' => $lead->id]), [
+        'prescription_id' => $fetchRxRes->json('prescription_id'),
         'payment_status' => 'Partially Paid',
         'paid_amount' => 30,
         'payment_method' => 'UPI',
-    ])->assertOk();
+        'items' => [['item_id' => $item->id, 'packs' => 0, 'loose_units' => 8]],
+    ])->assertStatus(422);
+
+    // Prescription Dispensary user dispenses the doctor's prescription with full Paid settlement
+    $fulfillRes = $this->actingAs($dispensaryStaff)->postJson(route('inventory.patients.dispense-prescribed', ['id' => $lead->id]), [
+        'prescription_id' => $fetchRxRes->json('prescription_id'),
+        'payment_status' => 'Paid',
+        'payment_method' => 'UPI',
+        'items' => [['item_id' => $item->id, 'packs' => 0, 'loose_units' => 8]],
+    ])->assertCreated();
 
     expect($fulfillRes->json('transaction.status'))->toBe('completed')
         ->and($expiredBatch->fresh()->qty_remaining_base)->toBe(20)
@@ -356,26 +393,17 @@ test('doctor prescribes medicines with food and schedule, and dispensary staff f
         ->and($soonBatch->fresh()->qty_remaining_base)->toBe(0)
         ->and($laterBatch->fresh()->qty_remaining_base)->toBe(6)
         ->and($fulfillRes->json('transaction.total_amount'))->toEqual(80)
-        ->and($fulfillRes->json('transaction.paid_amount'))->toEqual(30)
-        ->and($fulfillRes->json('transaction.balance_due'))->toEqual(50)
+        ->and($fulfillRes->json('transaction.paid_amount'))->toEqual(80)
+        ->and($fulfillRes->json('transaction.balance_due'))->toEqual(0)
+        ->and($fulfillRes->json('transaction.payment_status'))->toBe('Paid')
         ->and($fulfillRes->json('transaction.items.0.food_timing'))->toBe('After Food')
-        ->and($fulfillRes->json('transaction.items.0.dosage_slots'))->toBe(['Morning', 'Evening']);
+        ->and($fulfillRes->json('transaction.items.0.dosage_slots'))->toBe(['Morning', 'Evening'])
+        ->and(DispensePayment::where('transaction_id', $rxId)->count())->toBe(1);
 
     // Consultation lead value stays untouched
     $lead->refresh();
     expect((float) $lead->value)->toBe(1500.0)
         ->and((float) $lead->paid_amount)->toBe(1500.0);
-
-    // Follow-up settlement settles receipt to Paid
-    $payRes = $this->actingAs($dispensaryStaff)->postJson(route('inventory.transactions.payments', ['id' => $rxId]), [
-        'amount' => 50,
-        'payment_method' => 'Cash',
-        'notes' => 'Settled balance',
-    ])->assertOk();
-
-    expect($payRes->json('transaction.payment_status'))->toBe('Paid')
-        ->and($payRes->json('transaction.balance_due'))->toEqual(0)
-        ->and(DispensePayment::where('transaction_id', $rxId)->count())->toBe(2);
 
     // Receipt PDF works for owning doctor and dispensary staff, blocked for another doctor
     $pdfRes = $this->actingAs($doctorUser)->get(route('inventory.transactions.receipt', ['id' => $rxId]))->assertOk();

@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -33,22 +34,15 @@ class AppointmentController extends Controller
         $isDoctor = $user && $user->isDoctor();
         $isAdmin = $user && $user->isAdmin();
 
-        // If doctor, strictly lock to their doctor profile; if admin, allow filtering by doctor_id query param
+        // Fail closed for doctors (unlinked doctor user resolves to -1 -> zero appointments)
         $selectedDoctorId = $isDoctor
-            ? $user->doctor?->id
+            ? $user->scopedDoctorId()
             : ($request->filled('doctor_id') ? (int) $request->query('doctor_id') : null);
-
-        $selectedDoctor = $selectedDoctorId ? Doctor::find($selectedDoctorId) : null;
 
         $appointmentsQuery = Appointment::with(['doctorProfile'])->orderByDesc('id');
 
-        if ($selectedDoctorId) {
-            $appointmentsQuery->where(function ($q) use ($selectedDoctorId, $selectedDoctor) {
-                $q->where('doctor_id', $selectedDoctorId);
-                if ($selectedDoctor?->name) {
-                    $q->orWhere('doctor', $selectedDoctor->name);
-                }
-            });
+        if ($selectedDoctorId !== null) {
+            $appointmentsQuery->where('doctor_id', $selectedDoctorId);
         }
 
         $appointments = $appointmentsQuery->get();
@@ -68,12 +62,15 @@ class AppointmentController extends Controller
     /**
      * Get a listing of all appointments.
      */
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $appointments = Appointment::orderBy('id')->get();
+        $query = Appointment::orderBy('id');
+        if ($request->user() && $request->user()->isDoctor()) {
+            $query->where('doctor_id', $request->user()->scopedDoctorId());
+        }
 
         return response()->json([
-            'appointments' => $appointments,
+            'appointments' => $query->get(),
         ]);
     }
 
@@ -99,20 +96,47 @@ class AppointmentController extends Controller
         $query = Lead::query();
         $user = $request->user();
 
-        if ($user && $user->isDoctor() && $user->doctor) {
-            $query->where('doctor_id', $user->doctor->id);
+        if ($user && $user->isDoctor()) {
+            $query->where('doctor_id', $user->scopedDoctorId());
         }
 
-        if ($search = $request->query('q')) {
-            $query->where(function ($q) use ($search) {
+        if ($search = trim((string) $request->query('q', ''))) {
+            $normalized = Lead::normalizePhone($search);
+            $query->where(function ($q) use ($search, $normalized) {
                 $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('uhid', 'like', "%{$search}%")
                     ->orWhere('phone', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%");
+                if ($normalized) {
+                    $q->orWhere('phone_normalized', 'like', "%{$normalized}%");
+                }
             });
         }
 
         $patients = $query->orderBy('name')
-            ->select(['id', 'name', 'email', 'phone', 'service', 'doctor', 'doctor_id', 'status', 'value', 'notes'])
+            ->select([
+                'id',
+                'uhid',
+                'name',
+                'email',
+                'phone',
+                'age',
+                'dob',
+                'gender',
+                'blood_group',
+                'address',
+                'emergency_contact_name',
+                'emergency_contact_phone',
+                'abha_id',
+                'known_allergies',
+                'treatment_consent_at',
+                'service',
+                'doctor',
+                'doctor_id',
+                'status',
+                'value',
+                'notes',
+            ])
             ->get();
 
         return response()->json([
@@ -127,10 +151,11 @@ class AppointmentController extends Controller
     {
         $validated = $request->validate([
             'patientName' => ['required', 'string', 'max:255'],
-            'patientEmail' => ['required', 'email', 'max:255'],
+            'patientEmail' => [Rule::requiredIf(fn () => ! $request->user()), 'nullable', 'email', 'max:255'],
             'patientPhone' => ['required', 'string', 'max:50'],
             'service' => ['required', 'string', 'max:255'],
             'doctor' => ['required', 'string', 'max:255'],
+            'doctorId' => ['nullable', 'integer', 'exists:doctors,id'],
             'date' => ['required', 'string', 'max:50'],
             'time' => ['required', 'string', 'max:50'],
             'type' => ['nullable', 'string', 'max:100'],
@@ -155,9 +180,9 @@ class AppointmentController extends Controller
         }
 
         $leadValue = isset($validated['value']) ? (float) $validated['value'] : 1500;
-        $doctorId = Doctor::where('name', $validated['doctor'])->value('id');
+        $doctorId = $validated['doctorId'] ?? Doctor::where('name', $validated['doctor'])->value('id');
 
-        // Find or create matching clinical lead
+        // Phone-first deduplication: match phone_normalized + patient name (allows household members to share a mobile number)
         $lead = null;
         if (! empty($validated['leadId'])) {
             $lead = Lead::find($validated['leadId']);
@@ -171,10 +196,18 @@ class AppointmentController extends Controller
         }
 
         if (! $lead) {
-            $lead = Lead::firstOrCreate(
-                ['email' => $validated['patientEmail']],
-                [
-                    'name' => $validated['patientName'],
+            $normalizedPhone = Lead::normalizePhone($validated['patientPhone']);
+            if ($normalizedPhone) {
+                $lead = Lead::query()
+                    ->where('phone_normalized', $normalizedPhone)
+                    ->whereRaw('LOWER(name) = ?', [strtolower(trim($validated['patientName']))])
+                    ->first();
+            }
+
+            if (! $lead) {
+                $lead = Lead::create([
+                    'name' => trim($validated['patientName']),
+                    'email' => $validated['patientEmail'] ?? '',
                     'phone' => $validated['patientPhone'],
                     'service' => $validated['service'],
                     'doctor' => $validated['doctor'],
@@ -186,8 +219,8 @@ class AppointmentController extends Controller
                     'source' => $validated['source'] ?? 'Website Booking',
                     'last_contact_date' => now()->format('Y-m-d'),
                     'notes' => $validated['notes'] ?? 'Booked via client appointment portal.',
-                ]
-            );
+                ]);
+            }
         }
 
         $patientToken = Str::random(40);
@@ -198,7 +231,7 @@ class AppointmentController extends Controller
 
         $appointment = Appointment::create([
             'patient_name' => $validated['patientName'],
-            'patient_email' => $validated['patientEmail'],
+            'patient_email' => $validated['patientEmail'] ?? '',
             'patient_phone' => $validated['patientPhone'],
             'service' => $validated['service'],
             'doctor' => $validated['doctor'],
@@ -217,8 +250,8 @@ class AppointmentController extends Controller
             'doctor_token' => $doctorToken,
         ]);
 
-        // Send 1-week reminder email with confirmation button ONLY for staff-scheduled appointments
-        if ($isStaffScheduling && $appointment->shouldSendReminder()) {
+        // Send confirmation email ONLY when patientEmail is provided and staff scheduled
+        if ($isStaffScheduling && ! empty($validated['patientEmail']) && $appointment->shouldSendReminder()) {
             $appointment->sendConfirmationReminders();
         }
 

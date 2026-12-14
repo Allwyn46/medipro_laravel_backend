@@ -18,7 +18,7 @@ export type LeadStatus =
 
 export type LeadPriority = 'High' | 'Medium' | 'Low';
 
-export type PaymentStatus = 'Paid' | 'Partially Paid' | 'Pending';
+export type PaymentStatus = 'Paid' | 'Pending';
 
 export interface LeadActivity {
     id: number;
@@ -71,12 +71,21 @@ export interface LeadDocument {
 
 export interface Lead {
     id: number;
+    uhid?: string | null;
     name: string;
     email: string;
     phone: string;
     age?: string;
+    dob?: string | null;
+    gender?: string | null;
     blood_group?: string;
     bloodGroup?: string;
+    address?: string | null;
+    emergency_contact_name?: string | null;
+    emergency_contact_phone?: string | null;
+    abha_id?: string | null;
+    known_allergies?: string | null;
+    treatment_consent_at?: string | null;
     service: string;
     status: LeadStatus;
     priority: LeadPriority;

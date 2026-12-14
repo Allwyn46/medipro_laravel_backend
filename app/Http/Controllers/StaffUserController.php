@@ -20,6 +20,7 @@ class StaffUserController extends Controller
         $staffUsers = User::query()
             ->whereIn('role', [
                 User::ROLE_ADMIN,
+                User::ROLE_RECEPTIONIST,
                 User::ROLE_INVENTORY_MANAGER,
                 User::ROLE_INVENTORY_STAFF,
             ])
@@ -41,7 +42,11 @@ class StaffUserController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:6'],
-            'role' => ['required', 'string', Rule::in([User::ROLE_INVENTORY_MANAGER, User::ROLE_INVENTORY_STAFF])],
+            'role' => ['required', 'string', Rule::in([
+                User::ROLE_RECEPTIONIST,
+                User::ROLE_INVENTORY_MANAGER,
+                User::ROLE_INVENTORY_STAFF,
+            ])],
         ]);
 
         $user = User::create([
@@ -72,7 +77,11 @@ class StaffUserController extends Controller
 
         $validated = $request->validate([
             'name' => ['nullable', 'string', 'max:255'],
-            'role' => ['nullable', 'string', Rule::in([User::ROLE_INVENTORY_MANAGER, User::ROLE_INVENTORY_STAFF])],
+            'role' => ['nullable', 'string', Rule::in([
+                User::ROLE_RECEPTIONIST,
+                User::ROLE_INVENTORY_MANAGER,
+                User::ROLE_INVENTORY_STAFF,
+            ])],
             'is_active' => ['nullable', 'boolean'],
             'password' => ['nullable', 'string', 'min:6'],
         ]);

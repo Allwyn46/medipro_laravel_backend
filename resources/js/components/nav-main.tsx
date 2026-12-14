@@ -55,7 +55,7 @@ export function NavMain({
                                     className={cn(
                                         "transition-colors duration-150",
                                         isCurrentActive
-                                            ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-xs"
+                                            ? "bg-black text-white hover:bg-black hover:text-white data-active:bg-black data-active:text-white font-semibold shadow-xs"
                                             : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
                                     )}
                                 >

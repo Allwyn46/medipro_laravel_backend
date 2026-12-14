@@ -95,7 +95,7 @@ class ClinicReportService
     }
 
     /**
-     * Report 1: Doctor-Wise Revenue with Paid, Partially Paid, Pending, and Lost tabs.
+     * Report 1: Doctor-Wise Revenue with Paid, Pending, and Lost tabs.
      *
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
@@ -117,7 +117,6 @@ class ClinicReportService
 
         $buckets = [
             'paid' => [],
-            'partially_paid' => [],
             'pending' => [],
             'lost' => [],
         ];
@@ -133,20 +132,17 @@ class ClinicReportService
             $paymentStatus = $lead->payment_status ?: 'Pending';
             if ($paymentStatus === 'Paid') {
                 $buckets['paid'][] = $lead;
-            } elseif ($paymentStatus === 'Partially Paid') {
-                $buckets['partially_paid'][] = $lead;
             } else {
                 $buckets['pending'][] = $lead;
             }
         }
 
-        // Compute per-doctor comparison table across all payment states
+        // Compute per-doctor comparison table across Paid, Pending, and Lost states
         $doctorSummaryMap = $this->initializeDoctorBuckets($allDoctors, $filters);
 
         $tabsData = [];
         $tabLabels = [
             'paid' => 'Paid',
-            'partially_paid' => 'Partially Paid',
             'pending' => 'Pending',
             'lost' => 'Lost',
         ];
@@ -163,14 +159,8 @@ class ClinicReportService
                 $docKey = $doc['key'];
 
                 $value = (float) $lead->value;
-                $collected = match ($tabKey) {
-                    'paid' => $value,
-                    'partially_paid' => (float) $lead->paid_amount,
-                    default => 0.0,
-                };
-                $balanceDue = $tabKey === 'partially_paid'
-                    ? max(0.0, $value - $collected)
-                    : ($tabKey === 'pending' ? $value : 0.0);
+                $collected = $tabKey === 'paid' ? $value : 0.0;
+                $balanceDue = $tabKey === 'pending' ? $value : 0.0;
 
                 $tabValueTotal += $value;
                 $tabCollectedTotal += $collected;
@@ -190,9 +180,8 @@ class ClinicReportService
 
                 $doctorSummaryMap[$docKey]['totalCases']++;
                 $doctorSummaryMap[$docKey]['appointmentsCount'] = $appointmentsByDoctor[$docKey] ?? 0;
-                $doctorSummaryMap[$docKey][$tabKey.'Value'] += $tabKey === 'partially_paid' ? $collected : $value;
-                if ($tabKey === 'partially_paid') {
-                    $doctorSummaryMap[$docKey]['partialBilledValue'] += $value;
+                $doctorSummaryMap[$docKey][$tabKey.'Value'] += $value;
+                if ($tabKey === 'pending') {
                     $doctorSummaryMap[$docKey]['balanceDue'] += $balanceDue;
                 }
 
@@ -207,7 +196,7 @@ class ClinicReportService
                     'department' => $doc['specialty'],
                     'status' => $this->normalizeLeadStatus($lead->status),
                     'rawStatus' => $lead->status,
-                    'paymentStatus' => $lead->payment_status ?: 'Pending',
+                    'paymentStatus' => $lead->payment_status === 'Paid' ? 'Paid' : 'Pending',
                     'totalValue' => round($value, 2),
                     'paidAmount' => round($collected, 2),
                     'balanceDue' => round($balanceDue, 2),
@@ -217,13 +206,13 @@ class ClinicReportService
             }
 
             // Compute doctor percentage share inside this tab and strip empty unassigned row
-            $tabMetricBasis = $tabKey === 'partially_paid' ? $tabCollectedTotal : $tabValueTotal;
+            $tabMetricBasis = $tabValueTotal;
             $doctorRows = array_values(array_filter($perDoc, function (array $row): bool {
                 return ! $row['isUnassigned'] || $row['casesCount'] > 0;
             }));
 
             foreach ($doctorRows as &$row) {
-                $rowValue = $tabKey === 'partially_paid' ? $row['collectedAmount'] : $row['totalValue'];
+                $rowValue = $row['totalValue'];
                 $row['totalValue'] = round($row['totalValue'], 2);
                 $row['collectedAmount'] = round($row['collectedAmount'], 2);
                 $row['balanceDue'] = round($row['balanceDue'], 2);
@@ -257,32 +246,28 @@ class ClinicReportService
         foreach ($doctorSummary as &$sumRow) {
             $sumRow['appointmentsCount'] = $appointmentsByDoctor[$sumRow['key']] ?? 0;
             $sumRow['paidValue'] = round($sumRow['paidValue'], 2);
-            $sumRow['partially_paidValue'] = round($sumRow['partially_paidValue'], 2);
-            $sumRow['partialBilledValue'] = round($sumRow['partialBilledValue'], 2);
             $sumRow['balanceDue'] = round($sumRow['balanceDue'], 2);
             $sumRow['pendingValue'] = round($sumRow['pendingValue'], 2);
             $sumRow['lostValue'] = round($sumRow['lostValue'], 2);
-            $sumRow['totalCollected'] = round($sumRow['paidValue'] + $sumRow['partially_paidValue'], 2);
+            $sumRow['totalCollected'] = round($sumRow['paidValue'], 2);
         }
         unset($sumRow);
 
         usort($doctorSummary, fn (array $a, array $b): int => $b['totalCollected'] <=> $a['totalCollected']);
 
         $totalSettled = $tabsData['paid']['totalValue'];
-        $totalPartialCollected = $tabsData['partially_paid']['collectedAmount'];
-        $totalPartialBalance = $tabsData['partially_paid']['balanceDue'];
         $totalPending = $tabsData['pending']['totalValue'];
         $totalLost = $tabsData['lost']['totalValue'];
 
         return [
             'key' => 'revenue',
             'title' => 'Doctor-Wise Revenue & Payment Breakdown',
-            'description' => 'Separated clinical billings across Paid, Partially Paid, Pending receivables, and Lost cases.',
+            'description' => 'Separated clinical billings across Paid, Pending receivables, and Lost cases.',
             'summary' => [
                 [
                     'label' => 'Collected Revenue',
-                    'value' => $this->formatInr($totalSettled + $totalPartialCollected),
-                    'subtext' => 'Settled Paid + Partial deposits',
+                    'value' => $this->formatInr($totalSettled),
+                    'subtext' => "{$tabsData['paid']['count']} settled paid cases",
                 ],
                 [
                     'label' => 'Fully Paid Cases',
@@ -290,9 +275,9 @@ class ClinicReportService
                     'subtext' => "{$tabsData['paid']['count']} settled cases",
                 ],
                 [
-                    'label' => 'Pending & Balance Due',
-                    'value' => $this->formatInr($totalPending + $totalPartialBalance),
-                    'subtext' => "{$tabsData['pending']['count']} pending, {$tabsData['partially_paid']['count']} partial",
+                    'label' => 'Pending Receivables',
+                    'value' => $this->formatInr($totalPending),
+                    'subtext' => "{$tabsData['pending']['count']} pending full-bill cases",
                 ],
                 [
                     'label' => 'Lost Pipeline Value',
@@ -1168,8 +1153,6 @@ class ClinicReportService
             ->get();
 
         $paidTotal = 0.0;
-        $partialCollected = 0.0;
-        $partialBalanceDue = 0.0;
         $pendingReceivable = 0.0;
         $patientDispenseCount = 0;
         $clinicUseCount = 0;
@@ -1202,9 +1185,6 @@ class ClinicReportService
 
                 if ($tx->payment_status === 'Paid') {
                     $paidTotal += $paid > 0 ? $paid : $total;
-                } elseif ($tx->payment_status === 'Partially Paid') {
-                    $partialCollected += $paid;
-                    $partialBalanceDue += max(0.0, $total - $paid);
                 } else {
                     $pendingReceivable += max(0.0, $total - $paid);
                 }
@@ -1271,8 +1251,8 @@ class ClinicReportService
             ];
         }
 
-        $totalCollected = $paidTotal + $partialCollected;
-        $totalDue = $pendingReceivable + $partialBalanceDue;
+        $totalCollected = $paidTotal;
+        $totalDue = $pendingReceivable;
 
         return [
             'key' => 'inventory',
@@ -1302,8 +1282,6 @@ class ClinicReportService
             ],
             'paymentBreakdown' => [
                 ['label' => 'Paid Settled', 'amount' => round($paidTotal, 2)],
-                ['label' => 'Partially Paid Collected', 'amount' => round($partialCollected, 2)],
-                ['label' => 'Partial Balance Due', 'amount' => round($partialBalanceDue, 2)],
                 ['label' => 'Pending Receivables', 'amount' => round($pendingReceivable, 2)],
             ],
             'stockSummary' => $stockSummary,
@@ -1528,8 +1506,6 @@ class ClinicReportService
             'balanceDue' => 0.0,
             'sharePercent' => 0.0,
             'paidValue' => 0.0,
-            'partially_paidValue' => 0.0,
-            'partialBilledValue' => 0.0,
             'pendingValue' => 0.0,
             'lostValue' => 0.0,
             'totalCollected' => 0.0,

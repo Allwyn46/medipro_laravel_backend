@@ -135,6 +135,156 @@ class DispensaryController extends Controller
     }
 
     /**
+     * Fetch prescribed medicines for a patient (used when dispensary selects a patient).
+     */
+    public function patientPrescriptions(int $id): JsonResponse
+    {
+        $lead = Lead::findOrFail($id);
+
+        $transactions = DispenseTransaction::query()
+            ->with(['doctor:id,name', 'items.item'])
+            ->where('lead_id', $lead->id)
+            ->where('type', 'patient_dispense')
+            ->where('status', '!=', 'voided')
+            ->orderByRaw("CASE WHEN status = 'prescribed' THEN 0 ELSE 1 END ASC")
+            ->orderByDesc('id')
+            ->get();
+
+        $primaryTx = $transactions->first();
+        if (! $primaryTx) {
+            return response()->json([
+                'lead_id' => $lead->id,
+                'source_receipt' => null,
+                'source_status' => null,
+                'prescription_id' => null,
+                'doctor_name' => $lead->doctor,
+                'prescribed_items' => [],
+            ]);
+        }
+
+        // Collect all unique active prescribed items (prioritizing the latest/pending prescription)
+        $byItem = [];
+        foreach ($transactions as $tx) {
+            $isPrimary = $tx->id === $primaryTx->id;
+            foreach ($tx->items as $line) {
+                $item = $line->item;
+                if (! $item || ! $item->is_active) {
+                    continue;
+                }
+                if (! isset($byItem[$item->id])) {
+                    $available = $this->fefoService->availableStockBase($item->id);
+                    $byItem[$item->id] = [
+                        'item_id' => $item->id,
+                        'sku' => $item->sku,
+                        'name' => $item->name,
+                        'category' => $item->category,
+                        'base_unit_name' => $item->base_unit_name,
+                        'pack_unit_name' => $item->pack_unit_name,
+                        'units_per_pack' => (int) $item->units_per_pack,
+                        'selling_price_base' => (float) $item->selling_price_base,
+                        'available_base' => $available,
+                        'formatted_available' => $item->formatQuantity($available),
+                        'prescribed_qty_base' => (int) $line->qty_base,
+                        'food_timing' => $line->food_timing,
+                        'dosage_slots' => $line->dosage_slots ?? [],
+                        'in_latest' => $isPrimary,
+                    ];
+                } elseif ($isPrimary) {
+                    $byItem[$item->id]['prescribed_qty_base'] += (int) $line->qty_base;
+                }
+            }
+        }
+
+        return response()->json([
+            'lead_id' => $lead->id,
+            'source_receipt' => $primaryTx->receipt_number,
+            'source_status' => $primaryTx->status,
+            'prescription_id' => $primaryTx->status === 'prescribed' ? $primaryTx->id : null,
+            'doctor_name' => $primaryTx->doctor?->name ?? $lead->doctor,
+            'prescribed_items' => array_values($byItem),
+        ]);
+    }
+
+    /**
+     * Dispense ONLY doctor-prescribed medicines for a selected patient with entered quantities.
+     */
+    public function dispenseForPatient(Request $request, int $id): JsonResponse
+    {
+        $lead = Lead::findOrFail($id);
+
+        $validated = $request->validate(array_merge([
+            'prescription_id' => ['nullable', 'integer', 'exists:dispense_transactions,id'],
+            'payment_status' => ['nullable', 'string', Rule::in(['Paid'])],
+            'payment_method' => ['nullable', 'string', 'max:50'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ], $this->dispenseLineRules()));
+
+        // Enforce strict rule: only medicines previously prescribed to this patient may be dispensed
+        $prescribedTransactions = DispenseTransaction::query()
+            ->with('items')
+            ->where('lead_id', $lead->id)
+            ->where('type', 'patient_dispense')
+            ->where('status', '!=', 'voided')
+            ->orderByDesc('id')
+            ->get();
+
+        $allowedMetaByItem = [];
+        foreach ($prescribedTransactions as $tx) {
+            foreach ($tx->items as $line) {
+                if (! isset($allowedMetaByItem[$line->item_id])) {
+                    $allowedMetaByItem[$line->item_id] = [
+                        'food_timing' => $line->food_timing,
+                        'dosage_slots' => $line->dosage_slots ?? [],
+                    ];
+                }
+            }
+        }
+
+        foreach ($validated['items'] as $idx => $lineInput) {
+            $itemId = (int) $lineInput['item_id'];
+            if (! array_key_exists($itemId, $allowedMetaByItem)) {
+                return response()->json([
+                    'message' => 'Only medicines prescribed by a doctor for this patient can be dispensed.',
+                    'errors' => [
+                        "items.{$idx}.item_id" => ['Item is not on this patient\'s doctor prescription.'],
+                    ],
+                ], 422);
+            }
+
+            if (empty($lineInput['food_timing']) && ! empty($allowedMetaByItem[$itemId]['food_timing'])) {
+                $validated['items'][$idx]['food_timing'] = $allowedMetaByItem[$itemId]['food_timing'];
+            }
+            if (empty($lineInput['dosage_slots']) && ! empty($allowedMetaByItem[$itemId]['dosage_slots'])) {
+                $validated['items'][$idx]['dosage_slots'] = $allowedMetaByItem[$itemId]['dosage_slots'];
+            }
+        }
+
+        if (! empty($validated['prescription_id'])) {
+            $prescription = DispenseTransaction::query()
+                ->where('lead_id', $lead->id)
+                ->where('status', 'prescribed')
+                ->findOrFail((int) $validated['prescription_id']);
+
+            $completed = $this->billingService->fulfillPrescription(
+                prescription: $prescription,
+                payload: $validated,
+                actor: $request->user(),
+            );
+        } else {
+            $validated['type'] = 'patient_dispense';
+            $validated['lead_id'] = $lead->id;
+            $validated['doctor_id'] = $lead->doctor_id;
+            $completed = $this->billingService->dispense($validated, $request->user());
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => "Dispense receipt {$completed->receipt_number} issued for {$lead->name}.",
+            'transaction' => $this->serializeTransaction($completed),
+        ], 201);
+    }
+
+    /**
      * Preview FEFO batch allocation before submitting a dispense.
      */
     public function previewFefo(Request $request): JsonResponse
@@ -205,8 +355,7 @@ class DispensaryController extends Controller
             'lead_id' => ['nullable', 'integer', 'exists:leads,id'],
             'doctor_id' => ['nullable', 'integer', 'exists:doctors,id'],
             'department_or_room' => ['nullable', 'string', 'max:120'],
-            'payment_status' => ['nullable', 'string', Rule::in(['Paid', 'Partially Paid', 'Pending'])],
-            'paid_amount' => ['nullable', 'numeric', 'min:0'],
+            'payment_status' => ['nullable', 'string', Rule::in(['Paid'])],
             'payment_method' => ['nullable', 'string', 'max:50'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ], $this->dispenseLineRules()));
@@ -257,8 +406,7 @@ class DispensaryController extends Controller
         $prescription = DispenseTransaction::findOrFail($id);
 
         $validated = $request->validate([
-            'payment_status' => ['nullable', 'string', Rule::in(['Paid', 'Partially Paid', 'Pending'])],
-            'paid_amount' => ['nullable', 'numeric', 'min:0'],
+            'payment_status' => ['nullable', 'string', Rule::in(['Paid'])],
             'payment_method' => ['nullable', 'string', 'max:50'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
@@ -295,7 +443,7 @@ class DispensaryController extends Controller
     }
 
     /**
-     * Record a follow-up settlement payment on a Pending or Partially Paid patient dispense.
+     * Record a full settlement payment on a legacy Pending patient dispense.
      */
     public function recordPayment(Request $request, int $id): JsonResponse
     {

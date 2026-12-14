@@ -7,7 +7,7 @@ export type ReportTabKey =
     | "activity"
     | "inventory";
 
-export type PaymentTabKey = "paid" | "partially_paid" | "pending" | "lost";
+export type PaymentTabKey = "paid" | "pending" | "lost";
 
 export interface ReportFilters {
     tab: ReportTabKey;
@@ -56,8 +56,6 @@ export interface RevenueDoctorAggregate {
     balanceDue: number;
     sharePercent: number;
     paidValue: number;
-    partially_paidValue: number;
-    partialBilledValue: number;
     pendingValue: number;
     lostValue: number;
     totalCollected: number;

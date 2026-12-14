@@ -506,7 +506,7 @@ export default function LeadsPage({
     );
 
     return (
-        <Layout title="All Leads">
+        <Layout title="Patients">
             <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">
                 {/* Page Title & Intro */}
                 <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">

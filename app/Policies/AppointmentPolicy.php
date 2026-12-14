@@ -12,7 +12,9 @@ class AppointmentPolicy
      */
     public function view(User $user, Appointment $appointment): bool
     {
-        return $user->isAdmin() || ($user->doctor && $appointment->doctor_id === $user->doctor->id);
+        return $user->isAdmin()
+            || $user->isReceptionist()
+            || ($user->doctor && $appointment->doctor_id === $user->doctor->id);
     }
 
     /**
@@ -20,7 +22,9 @@ class AppointmentPolicy
      */
     public function update(User $user, Appointment $appointment): bool
     {
-        return $user->isAdmin() || ($user->doctor && $appointment->doctor_id === $user->doctor->id);
+        return $user->isAdmin()
+            || $user->isReceptionist()
+            || ($user->doctor && $appointment->doctor_id === $user->doctor->id);
     }
 
     /**

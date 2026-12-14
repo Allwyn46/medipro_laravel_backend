@@ -21,21 +21,15 @@ class DashboardController extends Controller
 
         $user = auth()->user();
         $isDoctor = $user && $user->isDoctor();
-        $doctorProfile = $isDoctor ? $user->doctor : null;
 
         $leadsQuery = Lead::query();
         $appointmentsQuery = Appointment::query();
 
-        // If doctor, strictly lock dashboard scope to their own doctor profile
-        if ($isDoctor && $doctorProfile) {
-            $leadsQuery->where(function ($q) use ($doctorProfile) {
-                $q->where('doctor_id', $doctorProfile->id)
-                    ->orWhere('doctor', $doctorProfile->name);
-            });
-            $appointmentsQuery->where(function ($q) use ($doctorProfile) {
-                $q->where('doctor_id', $doctorProfile->id)
-                    ->orWhere('doctor', $doctorProfile->name);
-            });
+        // Fail closed: unlinked doctor accounts match doctor_id = -1 (zero rows)
+        if ($isDoctor) {
+            $scopedDoctorId = $user->scopedDoctorId();
+            $leadsQuery->where('doctor_id', $scopedDoctorId);
+            $appointmentsQuery->where('doctor_id', $scopedDoctorId);
         }
 
         $wonStatuses = ['Won', 'Confirmed patients', 'Confirmed Patients'];

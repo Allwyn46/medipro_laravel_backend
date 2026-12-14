@@ -201,17 +201,37 @@ class DispensaryBillingService
             }
 
             $prescribedLines = $locked->items->all();
+            $overrideByItem = collect($payload['items'] ?? [])->keyBy(fn (array $row): int => (int) $row['item_id']);
             $locked->items()->delete();
 
             $totalAmount = 0.0;
 
             foreach ($prescribedLines as $line) {
                 $item = InventoryItem::query()->where('is_active', true)->findOrFail($line->item_id);
+                if ($overrideByItem->isNotEmpty() && ! $overrideByItem->has($item->id)) {
+                    continue;
+                }
+
+                $qtyToDeduct = (int) $line->qty_base;
+
+                if ($overrideByItem->has($item->id)) {
+                    $override = $overrideByItem->get($item->id);
+                    $qtyToDeduct = $this->fefoService->toBaseUnits(
+                        $item,
+                        (int) ($override['packs'] ?? 0),
+                        (int) ($override['loose_units'] ?? 0),
+                    );
+                }
+
+                if ($qtyToDeduct <= 0) {
+                    continue;
+                }
+
                 $unitPrice = (float) $item->selling_price_base;
 
                 $batchesUsed = $this->fefoService->deductFefo(
                     item: $item,
-                    qtyBase: (int) $line->qty_base,
+                    qtyBase: $qtyToDeduct,
                     movementType: 'patient_dispense',
                     actor: $actor,
                     referenceType: 'dispense_transaction',
@@ -269,22 +289,9 @@ class DispensaryBillingService
             return [0.0, 'Not Applicable'];
         }
 
-        $requestedStatus = $payload['payment_status'] ?? 'Pending';
-        if ($requestedStatus === 'Paid') {
-            $paidAmount = $totalAmount;
-            $paymentStatus = 'Paid';
-        } elseif ($requestedStatus === 'Partially Paid') {
-            $paidAmount = round((float) ($payload['paid_amount'] ?? 0), 2);
-            if ($paidAmount <= 0 || $paidAmount >= $totalAmount) {
-                throw ValidationException::withMessages([
-                    'paid_amount' => ['For Partially Paid receipts, paid amount must be greater than ₹0 and less than total amount.'],
-                ]);
-            }
-            $paymentStatus = 'Partially Paid';
-        } else {
-            $paidAmount = 0.0;
-            $paymentStatus = 'Pending';
-        }
+        // Full payment must be collected when medicine is dispensed at counter
+        $paidAmount = $totalAmount;
+        $paymentStatus = 'Paid';
 
         if ($paidAmount > 0) {
             DispensePayment::create([
@@ -293,7 +300,7 @@ class DispensaryBillingService
                 'payment_method' => $payload['payment_method'] ?? 'Counter',
                 'recorded_by' => $actor->id,
                 'paid_at' => now(),
-                'notes' => 'Initial payment at dispensary counter',
+                'notes' => 'Full payment collected at dispensary counter',
             ]);
         }
 
@@ -301,7 +308,7 @@ class DispensaryBillingService
     }
 
     /**
-     * Record a follow-up settlement payment on a Pending or Partially Paid patient dispense.
+     * Record a full settlement payment on a Pending patient dispense.
      */
     public function recordPayment(
         DispenseTransaction $transaction,
@@ -323,17 +330,21 @@ class DispensaryBillingService
         }
 
         $balanceDue = round((float) $transaction->total_amount - (float) $transaction->paid_amount, 2);
-        if ($amount <= 0 || $amount > $balanceDue + 0.001) {
+        if ($balanceDue <= 0) {
             throw ValidationException::withMessages([
-                'amount' => ["Payment amount must be between ₹0.01 and remaining balance due (₹{$balanceDue})."],
+                'amount' => ['This receipt is already fully paid.'],
+            ]);
+        }
+
+        if (abs($amount - $balanceDue) > 0.01) {
+            throw ValidationException::withMessages([
+                'amount' => ["Partial payments are disabled. Full remaining balance (₹{$balanceDue}) must be settled in one payment."],
             ]);
         }
 
         return $this->fefoService->runInTransaction(function () use ($transaction, $amount, $method, $notes, $actor): DispenseTransaction {
             $locked = DispenseTransaction::query()->findOrFail($transaction->id);
-            $newPaid = round((float) $locked->paid_amount + $amount, 2);
             $total = round((float) $locked->total_amount, 2);
-            $newStatus = $newPaid >= $total - 0.001 ? 'Paid' : 'Partially Paid';
 
             DispensePayment::create([
                 'transaction_id' => $locked->id,
@@ -345,8 +356,8 @@ class DispensaryBillingService
             ]);
 
             $locked->update([
-                'paid_amount' => min($newPaid, $total),
-                'payment_status' => $newStatus,
+                'paid_amount' => $total,
+                'payment_status' => 'Paid',
             ]);
 
             return $locked->fresh(['lead', 'doctor', 'dispenser', 'items.item', 'items.batch', 'payments.recorder']);

@@ -9,6 +9,7 @@ use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\LeadController;
 use App\Http\Controllers\LeadDocumentController;
 use App\Http\Controllers\LeadFormFieldController;
+use App\Http\Controllers\OpdController;
 use App\Http\Controllers\PipelineController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StaffUserController;
@@ -55,10 +56,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/api/inventory/transactions/{id}/receipt.pdf', [DispensaryController::class, 'receiptPdf'])
         ->name('inventory.transactions.receipt');
 
-    // CLINICAL CRM ROUTES (Admin & Doctors only — PHI isolated from Inventory roles)
-    Route::middleware('role:admin,doctor')->group(function () {
+    // CLINICAL CRM & FRONT-DESK SHARED ROUTES (Admin, Doctors, Receptionist)
+    Route::middleware('role:admin,doctor,receptionist')->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
-        Route::get('/pipeline', [PipelineController::class, 'index'])->name('pipeline');
         Route::get('/leads', [LeadController::class, 'index'])->name('leads.index');
         Route::get('/leads/{id}', [LeadController::class, 'show'])->name('leads.show');
         Route::get('/appointments', [AppointmentController::class, 'registry'])->name('appointments.index');
@@ -70,18 +70,34 @@ Route::middleware('auth')->group(function () {
         Route::post('/api/appointments/{id}/confirm', [AppointmentController::class, 'confirm'])->name('appointments.confirm');
         Route::post('/api/appointments/{id}/decline', [AppointmentController::class, 'decline'])->name('appointments.decline');
 
-        // LEAD MANAGEMENT APIS
+        // PATIENT REGISTRATION & DIAGNOSTIC / REPORT ATTACHMENTS
         Route::post('/api/leads', [LeadController::class, 'store'])->name('leads.store');
-        Route::patch('/api/leads/{id}/status', [LeadController::class, 'updateStatus'])->name('leads.update-status');
-        Route::post('/api/leads/{id}/notes', [LeadController::class, 'addNote'])->name('leads.add-note');
-
-        // LEAD PRESCRIPTION & DIAGNOSTIC DOCUMENTS
         Route::post('/api/leads/{id}/documents', [LeadDocumentController::class, 'store'])->name('leads.documents.store');
         Route::get('/api/leads/{id}/documents/{documentId}/stream', [LeadDocumentController::class, 'stream'])->name('leads.documents.stream');
         Route::get('/api/leads/{id}/documents/{documentId}/download', [LeadDocumentController::class, 'download'])->name('leads.documents.download');
-        Route::post('/api/leads/{id}/documents/{documentId}/void', [LeadDocumentController::class, 'void'])->name('leads.documents.void');
 
-        // PATIENT-SCOPED DISPENSARY (Single Lead Page)
+        // OPD DESK, QUEUE, VITALS, POST-CONSULTATION BILLING & PDFS
+        Route::get('/opd', [OpdController::class, 'index'])->name('opd.index');
+        Route::get('/api/opd/patients/search', [OpdController::class, 'searchPatients'])->name('opd.patients.search');
+        Route::post('/api/opd/visits', [OpdController::class, 'registerVisit'])->name('opd.visits.store');
+        Route::post('/api/opd/visits/{id}/vitals', [OpdController::class, 'saveVitals'])->name('opd.visits.vitals');
+        Route::post('/api/opd/visits/{id}/post-bill', [OpdController::class, 'collectPostConsultationBill'])->name('opd.visits.post-bill');
+        Route::post('/api/opd/visits/{id}/follow-up', [OpdController::class, 'bookFollowUp'])->name('opd.visits.follow-up');
+        Route::post('/api/opd/investigations/{id}', [OpdController::class, 'updateInvestigation'])->name('opd.investigations.update');
+        Route::get('/opd/visits/{id}/prescription.pdf', [OpdController::class, 'prescriptionPdf'])->name('opd.visits.prescription-pdf');
+        Route::get('/opd/visits/{id}/receipt.pdf', [OpdController::class, 'receiptPdf'])->name('opd.visits.receipt-pdf');
+        Route::get('/opd/visits/{id}/summary.pdf', [OpdController::class, 'summaryPdf'])->name('opd.visits.summary-pdf');
+    });
+
+    // DOCTOR & ADMIN CLINICAL ACTIONS (Blocked for Receptionist & Inventory roles)
+    Route::middleware('role:admin,doctor')->group(function () {
+        Route::get('/pipeline', [PipelineController::class, 'index'])->name('pipeline');
+        Route::patch('/api/leads/{id}/status', [LeadController::class, 'updateStatus'])->name('leads.update-status');
+        Route::post('/api/leads/{id}/notes', [LeadController::class, 'addNote'])->name('leads.add-note');
+        Route::post('/api/leads/{id}/documents/{documentId}/void', [LeadDocumentController::class, 'void'])->name('leads.documents.void');
+        Route::post('/api/opd/visits/{id}/consultation', [OpdController::class, 'saveConsultation'])->name('opd.visits.consultation');
+
+        // PATIENT-SCOPED DISPENSARY (Single Patient Page)
         Route::post('/api/leads/{id}/preview-fefo', [DispensaryController::class, 'previewFefoForLead'])->name('leads.dispensary.preview-fefo');
         Route::post('/api/leads/{id}/dispense', [DispensaryController::class, 'storeForLead'])->name('leads.dispensary.store');
     });
@@ -98,6 +114,12 @@ Route::middleware('auth')->group(function () {
     // PRESCRIPTION DISPENSARY COUNTER (Admin & Prescription Dispensary Staff only)
     Route::middleware('role:admin,inventory_staff')->group(function () {
         Route::get('/dispensary', [DispensaryController::class, 'index'])->name('dispensary.index');
+        Route::get('/api/inventory/patients/search', [DispensaryController::class, 'searchPatients'])
+            ->name('inventory.patients.search');
+        Route::get('/api/inventory/patients/{id}/prescriptions', [DispensaryController::class, 'patientPrescriptions'])
+            ->name('inventory.patients.prescriptions');
+        Route::post('/api/inventory/patients/{id}/dispense-prescribed', [DispensaryController::class, 'dispenseForPatient'])
+            ->name('inventory.patients.dispense-prescribed');
         Route::post('/api/inventory/preview-fefo', [DispensaryController::class, 'previewFefo'])
             ->name('inventory.preview-fefo');
         Route::post('/api/inventory/prescriptions/{id}/dispense', [DispensaryController::class, 'dispensePrescription'])
@@ -108,8 +130,6 @@ Route::middleware('auth')->group(function () {
 
     // ADMIN ONLY INVENTORY & DISPENSARY CONTROLS
     Route::middleware('admin')->group(function () {
-        Route::get('/api/inventory/patients/search', [DispensaryController::class, 'searchPatients'])
-            ->name('inventory.patients.search');
         Route::post('/api/inventory/dispense', [DispensaryController::class, 'store'])
             ->name('inventory.dispense');
         Route::post('/api/inventory/transactions/{id}/void', [DispensaryController::class, 'voidTransaction'])

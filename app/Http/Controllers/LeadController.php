@@ -36,6 +36,11 @@ class LeadController extends Controller
         $lead = Lead::with([
             'activities',
             'documents.uploader',
+            'opdVisits.doctor',
+            'opdVisits.vitals.recorder:id,name',
+            'opdVisits.consultation.prescriptions.inventoryItem:id,name,sku,base_unit_name',
+            'opdVisits.investigations',
+            'opdVisits.invoices',
             'dispenseTransactions.dispenser:id,name',
             'dispenseTransactions.doctor:id,name',
             'dispenseTransactions.voider:id,name',
@@ -44,12 +49,19 @@ class LeadController extends Controller
         ])->find($id);
 
         if (! $lead) {
-            abort(404, 'Lead not found');
+            abort(404, 'Patient not found');
         }
 
         if (auth()->user()?->cannot('view', $lead)) {
-            abort(403, 'Unauthorized. You do not have access to this patient lead.');
+            abort(403, 'Unauthorized. You do not have access to this patient record.');
         }
+
+        $viewer = auth()->user();
+        $opdController = app(OpdController::class);
+        $opdVisits = $lead->opdVisits
+            ->map(fn ($v): array => $opdController->serializeVisit($v, $viewer))
+            ->values()
+            ->all();
 
         $dispenseTransactions = $lead->dispenseTransactions
             ->map(fn ($tx): array => DispensaryController::serializeTransaction($tx))
@@ -66,6 +78,8 @@ class LeadController extends Controller
             'allLeads' => $allLeads,
             'customFields' => LeadFormField::all(),
             'documents' => $lead->documents,
+            'opdVisits' => $opdVisits,
+            'canEditClinical' => ! ($viewer?->isReceptionist() ?? false),
             'dispenseTransactions' => $dispenseTransactions,
             'dispensaryItems' => $dispensaryItems,
             'dispensaryDoctors' => $dispensaryDoctors,
@@ -90,10 +104,18 @@ class LeadController extends Controller
         $rules = [
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['required', 'string', 'max:50'],
-            'age' => ['required', 'string', 'max:20'],
-            'blood_group' => ['required', 'string', 'max:20'],
+            'age' => ['required_without:dob', 'nullable', 'string', 'max:20'],
+            'dob' => ['nullable', 'date', 'before_or_equal:today'],
+            'gender' => ['nullable', 'string', Rule::in(['Male', 'Female', 'Other'])],
+            'blood_group' => ['nullable', 'string', 'max:20'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'emergency_contact_name' => ['nullable', 'string', 'max:120'],
+            'emergency_contact_phone' => ['nullable', 'string', 'max:50'],
+            'abha_id' => ['nullable', 'string', 'max:32'],
+            'known_allergies' => ['nullable', 'string', 'max:1000'],
+            'treatment_consent' => ['nullable', 'boolean'],
             'email' => ['nullable', 'email', 'max:255'],
-            'service' => ['required', 'string', 'max:255'],
+            'service' => ['nullable', 'string', 'max:255'],
             'doctor' => ['required', 'string', 'max:255'],
             'status' => ['required', 'string', 'in:New patients,New Patients,Contacted patients,Contacted Patients,Consultation Scheduled,Follow up patients,Follow-up Patients,Confirmed patients,Confirmed Patients,Reschedule,New,Contacted,Treatment Plan Sent,Won,Lost'],
             'priority' => ['required', 'string', 'in:High,Medium,Low'],
@@ -126,19 +148,39 @@ class LeadController extends Controller
 
         $validated = $request->validate($rules);
 
+        $user = $request->user();
         $doctorId = $validated['doctor_id'] ?? null;
-        if (! $doctorId && ! empty($validated['doctor'])) {
-            $doctorId = Doctor::where('name', $validated['doctor'])->value('id');
+        $doctorName = $validated['doctor'];
+
+        if ($user && $user->isDoctor()) {
+            if (! $user->doctor) {
+                abort(403, 'Doctor login is not linked to a doctor profile.');
+            }
+            $doctorId = $user->doctor->id;
+            $doctorName = $user->doctor->name;
+        } elseif (! $doctorId && ! empty($doctorName)) {
+            $doctorId = Doctor::where('name', $doctorName)->value('id');
         }
+
+        $hasConsent = (bool) ($validated['treatment_consent'] ?? false);
 
         $lead = Lead::create([
             'name' => $validated['name'],
             'email' => $validated['email'] ?? '',
             'phone' => $validated['phone'],
-            'age' => $validated['age'],
-            'blood_group' => $validated['blood_group'],
-            'service' => $validated['service'],
-            'doctor' => $validated['doctor'],
+            'age' => $validated['age'] ?? null,
+            'dob' => $validated['dob'] ?? null,
+            'gender' => $validated['gender'] ?? null,
+            'blood_group' => $validated['blood_group'] ?? null,
+            'address' => $validated['address'] ?? null,
+            'emergency_contact_name' => $validated['emergency_contact_name'] ?? null,
+            'emergency_contact_phone' => $validated['emergency_contact_phone'] ?? null,
+            'abha_id' => $validated['abha_id'] ?? null,
+            'known_allergies' => $validated['known_allergies'] ?? null,
+            'treatment_consent_at' => $hasConsent ? now() : null,
+            'consent_recorded_by' => $hasConsent ? $user?->id : null,
+            'service' => $validated['service'] ?? 'General Consultation',
+            'doctor' => $doctorName,
             'doctor_id' => $doctorId,
             'status' => $validated['status'] ?? 'New patients',
             'priority' => $validated['priority'] ?? 'Medium',
@@ -176,8 +218,8 @@ class LeadController extends Controller
         $user = $user ?? auth()->user();
         $query = Lead::with('activities')->orderBy('id');
 
-        if ($user && $user->isDoctor() && $user->doctor) {
-            $query->where('doctor_id', $user->doctor->id);
+        if ($user && $user->isDoctor()) {
+            $query->where('doctor_id', $user->scopedDoctorId());
         }
 
         return $query->get()->toArray();
@@ -197,8 +239,7 @@ class LeadController extends Controller
         $validated = $request->validate([
             'status' => ['required', 'string', 'in:New patients,New Patients,Contacted patients,Contacted Patients,Consultation Scheduled,Follow up patients,Follow-up Patients,Confirmed patients,Confirmed Patients,Reschedule,New,Contacted,Treatment Plan Sent,Won,Lost'],
             'value' => ['nullable', 'numeric', 'min:0'],
-            'paid_amount' => ['nullable', 'numeric', 'min:0'],
-            'payment_status' => ['nullable', 'string', 'in:Pending,Partially Paid,Paid'],
+            'payment_status' => ['nullable', 'string', 'in:Pending,Paid'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
@@ -219,27 +260,15 @@ class LeadController extends Controller
         }
 
         $effectivePaymentStatus = $validated['payment_status'] ?? $lead->payment_status;
+        if (! in_array($effectivePaymentStatus, ['Paid', 'Pending'], true)) {
+            $effectivePaymentStatus = 'Pending';
+        }
 
         if (isset($validated['payment_status'])) {
             $updateData['payment_status'] = $effectivePaymentStatus;
         }
 
-        if ($effectivePaymentStatus === 'Paid') {
-            $updateData['paid_amount'] = $effectiveValue;
-        } elseif ($effectivePaymentStatus === 'Pending') {
-            $updateData['paid_amount'] = 0.0;
-        } elseif (array_key_exists('paid_amount', $validated) && $validated['paid_amount'] !== null) {
-            $paid = (float) $validated['paid_amount'];
-            if ($paid > $effectiveValue) {
-                return response()->json([
-                    'message' => 'Paid amount cannot exceed total treatment value.',
-                    'errors' => [
-                        'paid_amount' => ['Paid amount cannot exceed total treatment value.'],
-                    ],
-                ], 422);
-            }
-            $updateData['paid_amount'] = $paid;
-        }
+        $updateData['paid_amount'] = $effectivePaymentStatus === 'Paid' ? $effectiveValue : 0.0;
 
         $lead->update($updateData);
 

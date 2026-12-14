@@ -19,7 +19,6 @@ class ReportFilterRequest extends FormRequest
 
     public const VALID_PAYMENT_TABS = [
         'paid',
-        'partially_paid',
         'pending',
         'lost',
     ];

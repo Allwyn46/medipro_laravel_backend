@@ -71,11 +71,20 @@ function getErrorMessage(error: unknown, fallback: string): string {
     return fallback;
 }
 
+type AssignableStaffRole = "receptionist" | "inventory_manager" | "inventory_staff";
+
 function roleLabel(role: string): string {
+    if (role === "receptionist") return "Receptionist (OPD Front Desk)";
     if (role === "inventory_manager") return "Inventory Manager (Supervisor)";
     if (role === "inventory_staff") return "Inventory Staff";
     if (role === "admin") return "Administrator";
     return role;
+}
+
+function normalizeAssignableRole(role: string): AssignableStaffRole {
+    if (role === "receptionist") return "receptionist";
+    if (role === "inventory_manager") return "inventory_manager";
+    return "inventory_staff";
 }
 
 export default function StaffSettingsPage({ staffUsers: initialUsers }: Props) {
@@ -88,26 +97,18 @@ export default function StaffSettingsPage({ staffUsers: initialUsers }: Props) {
     const [name, setName] = React.useState("");
     const [email, setEmail] = React.useState("");
     const [password, setPassword] = React.useState("");
-    const [role, setRole] = React.useState<"inventory_manager" | "inventory_staff">(
-        "inventory_staff",
-    );
+    const [role, setRole] = React.useState<AssignableStaffRole>("receptionist");
 
     // Edit form
     const [editName, setEditName] = React.useState("");
-    const [editRole, setEditRole] = React.useState<"inventory_manager" | "inventory_staff">(
-        "inventory_staff",
-    );
+    const [editRole, setEditRole] = React.useState<AssignableStaffRole>("receptionist");
     const [editActive, setEditActive] = React.useState<boolean>(true);
     const [editPassword, setEditPassword] = React.useState("");
 
     const openEdit = (user: StaffUser) => {
         setEditingUser(user);
         setEditName(user.name);
-        setEditRole(
-            user.role === "inventory_manager"
-                ? "inventory_manager"
-                : "inventory_staff",
-        );
+        setEditRole(normalizeAssignableRole(user.role));
         setEditActive(Boolean(user.is_active));
         setEditPassword("");
     };
@@ -126,7 +127,7 @@ export default function StaffSettingsPage({ staffUsers: initialUsers }: Props) {
             setName("");
             setEmail("");
             setPassword("");
-            setRole("inventory_staff");
+            setRole("receptionist");
         } catch (err) {
             toast.error(getErrorMessage(err, "Failed to create staff account."));
         } finally {
@@ -363,9 +364,9 @@ export default function StaffSettingsPage({ staffUsers: initialUsers }: Props) {
                 <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
                     <DialogContent className="sm:max-w-md">
                         <DialogHeader>
-                            <DialogTitle>Create Inventory / Dispensary Account</DialogTitle>
+                            <DialogTitle>Create Clinic / Pharmacy Staff Account</DialogTitle>
                             <DialogDescription>
-                                Assign supervisor (Inventory Manager) or dispensary counter (Inventory Staff) permissions.
+                                Assign OPD front-desk (Receptionist), Inventory Manager, or Dispensary Counter permissions.
                             </DialogDescription>
                         </DialogHeader>
                         <form onSubmit={handleCreate} className="space-y-4">
@@ -394,22 +395,15 @@ export default function StaffSettingsPage({ staffUsers: initialUsers }: Props) {
                                 <Label htmlFor="staff-role">Role</Label>
                                 <Select
                                     value={role}
-                                    onValueChange={(v) =>
-                                        setRole(
-                                            v === "inventory_manager"
-                                                ? "inventory_manager"
-                                                : "inventory_staff",
-                                        )
-                                    }
+                                    onValueChange={(v) => setRole(normalizeAssignableRole(v ?? "receptionist"))}
                                 >
                                     <SelectTrigger id="staff-role" className="w-full h-9">
-                                        <SelectValue>
-                                            {role === "inventory_manager"
-                                                ? "Inventory Manager (Supervisor)"
-                                                : "Inventory Staff (Dispense Counter)"}
-                                        </SelectValue>
+                                        <SelectValue>{roleLabel(role)}</SelectValue>
                                     </SelectTrigger>
                                     <SelectContent>
+                                        <SelectItem value="receptionist">
+                                            Receptionist (OPD Front Desk)
+                                        </SelectItem>
                                         <SelectItem value="inventory_staff">
                                             Inventory Staff (Dispense Counter)
                                         </SelectItem>
@@ -473,22 +467,15 @@ export default function StaffSettingsPage({ staffUsers: initialUsers }: Props) {
                                 <Label htmlFor="edit-staff-role">Role</Label>
                                 <Select
                                     value={editRole}
-                                    onValueChange={(v) =>
-                                        setEditRole(
-                                            v === "inventory_manager"
-                                                ? "inventory_manager"
-                                                : "inventory_staff",
-                                        )
-                                    }
+                                    onValueChange={(v) => setEditRole(normalizeAssignableRole(v ?? "receptionist"))}
                                 >
                                     <SelectTrigger id="edit-staff-role" className="w-full h-9">
-                                        <SelectValue>
-                                            {editRole === "inventory_manager"
-                                                ? "Inventory Manager (Supervisor)"
-                                                : "Inventory Staff (Dispense Counter)"}
-                                        </SelectValue>
+                                        <SelectValue>{roleLabel(editRole)}</SelectValue>
                                     </SelectTrigger>
                                     <SelectContent>
+                                        <SelectItem value="receptionist">
+                                            Receptionist (OPD Front Desk)
+                                        </SelectItem>
                                         <SelectItem value="inventory_staff">
                                             Inventory Staff (Dispense Counter)
                                         </SelectItem>

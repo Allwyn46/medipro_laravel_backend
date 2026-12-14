@@ -70,9 +70,13 @@ export default function DoctorSettingsPage({ doctors: initialDoctors }: Props) {
     const [email, setEmail] = React.useState("");
     const [password, setPassword] = React.useState("");
     const [specialty, setSpecialty] = React.useState("");
+    const [qualification, setQualification] = React.useState("");
+    const [regNumber, setRegNumber] = React.useState("");
+    const [signatureFile, setSignatureFile] = React.useState<File | null>(null);
     const [phone, setPhone] = React.useState("");
     const [fee, setFee] = React.useState<number | string>(1500);
     const [room, setRoom] = React.useState("");
+    const [editSignatureFile, setEditSignatureFile] = React.useState<File | null>(null);
     const [isSubmitting, setIsSubmitting] = React.useState(false);
     const [error, setError] = React.useState<string | null>(null);
 
@@ -81,6 +85,9 @@ export default function DoctorSettingsPage({ doctors: initialDoctors }: Props) {
         setEmail("");
         setPassword("");
         setSpecialty("");
+        setQualification("");
+        setRegNumber("");
+        setSignatureFile(null);
         setPhone("");
         setFee(1500);
         setRoom("");
@@ -101,23 +108,26 @@ export default function DoctorSettingsPage({ doctors: initialDoctors }: Props) {
             const csrfToken =
                 document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
 
+            const formData = new FormData();
+            formData.append("name", name.trim());
+            formData.append("email", email.trim().toLowerCase());
+            formData.append("password", password.trim());
+            formData.append("specialty", specialty.trim());
+            if (qualification.trim()) formData.append("qualification", qualification.trim());
+            if (regNumber.trim()) formData.append("registration_number", regNumber.trim());
+            if (phone.trim()) formData.append("phone", phone.trim());
+            formData.append("consultation_fee", String(fee ? Number(fee) : 1500));
+            if (room.trim()) formData.append("room", room.trim());
+            if (signatureFile) formData.append("signature", signatureFile);
+
             const response = await fetch("/api/doctors", {
                 method: "POST",
                 headers: {
-                    "Content-Type": "application/json",
                     Accept: "application/json",
                     "X-CSRF-TOKEN": csrfToken,
                     "X-Requested-With": "XMLHttpRequest",
                 },
-                body: JSON.stringify({
-                    name: name.trim(),
-                    email: email.trim().toLowerCase(),
-                    password: password.trim(),
-                    specialty: specialty.trim(),
-                    phone: phone.trim() || null,
-                    consultation_fee: fee ? Number(fee) : 1500,
-                    room: room.trim() || null,
-                }),
+                body: formData,
             });
 
             const data = await response.json();
@@ -156,26 +166,29 @@ export default function DoctorSettingsPage({ doctors: initialDoctors }: Props) {
             const csrfToken =
                 document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
 
-            const payload: Record<string, any> = {
-                specialty: editDoctor.specialty,
-                phone: editDoctor.phone,
-                consultation_fee: editDoctor.consultation_fee,
-                room: editDoctor.room,
-            };
-
+            const formData = new FormData();
+            formData.append("_method", "PATCH");
+            formData.append("specialty", editDoctor.specialty || "");
+            formData.append("qualification", editDoctor.qualification || "");
+            formData.append("registration_number", editDoctor.registration_number || "");
+            formData.append("phone", editDoctor.phone || "");
+            formData.append("consultation_fee", String(editDoctor.consultation_fee ?? 1500));
+            formData.append("room", editDoctor.room || "");
             if (password.trim()) {
-                payload.password = password.trim();
+                formData.append("password", password.trim());
+            }
+            if (editSignatureFile) {
+                formData.append("signature", editSignatureFile);
             }
 
             const response = await fetch(`/api/doctors/${editDoctor.id}`, {
-                method: "PATCH",
+                method: "POST",
                 headers: {
-                    "Content-Type": "application/json",
                     Accept: "application/json",
                     "X-CSRF-TOKEN": csrfToken,
                     "X-Requested-With": "XMLHttpRequest",
                 },
-                body: JSON.stringify(payload),
+                body: formData,
             });
 
             const data = await response.json();
@@ -317,7 +330,14 @@ export default function DoctorSettingsPage({ doctors: initialDoctors }: Props) {
                                                     <div className="flex size-7 items-center justify-center rounded-full bg-primary/10 text-primary font-bold text-xs">
                                                         {doc.name.replace("Dr. ", "").charAt(0)}
                                                     </div>
-                                                    <span>{doc.name}</span>
+                                                    <div>
+                                                        <div>{doc.name}</div>
+                                                        {(doc.qualification || doc.registration_number) && (
+                                                            <div className="text-[10px] font-normal text-muted-foreground">
+                                                                {[doc.qualification, doc.registration_number ? `Reg: ${doc.registration_number}` : null].filter(Boolean).join(" · ")}
+                                                            </div>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </TableCell>
                                             <TableCell className="font-mono text-[11px] text-muted-foreground">
@@ -358,6 +378,7 @@ export default function DoctorSettingsPage({ doctors: initialDoctors }: Props) {
                                                         size="icon-sm"
                                                         onClick={() => {
                                                             setEditDoctor(doc);
+                                                            setEditSignatureFile(null);
                                                             setPassword("");
                                                         }}
                                                         title="Edit doctor profile"
@@ -480,6 +501,21 @@ export default function DoctorSettingsPage({ doctors: initialDoctors }: Props) {
                                             className="pl-8 text-xs h-8"
                                         />
                                     </div>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="flex flex-col gap-1.5">
+                                    <Label htmlFor="doc-qual" className="text-xs font-medium">Qualification</Label>
+                                    <Input id="doc-qual" placeholder="e.g. MBBS, MD" value={qualification} onChange={(e) => setQualification(e.target.value)} className="text-xs h-8" />
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <Label htmlFor="doc-reg" className="text-xs font-medium">Medical Reg. No</Label>
+                                    <Input id="doc-reg" placeholder="e.g. MCI-45920" value={regNumber} onChange={(e) => setRegNumber(e.target.value)} className="text-xs h-8" />
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    <Label htmlFor="doc-sig" className="text-xs font-medium">Signature / Stamp</Label>
+                                    <Input id="doc-sig" type="file" accept=".png,.jpg,.jpeg,.webp" onChange={(e) => setSignatureFile(e.target.files?.[0] || null)} className="text-xs h-8" />
                                 </div>
                             </div>
 
@@ -615,6 +651,39 @@ export default function DoctorSettingsPage({ doctors: initialDoctors }: Props) {
                                             className="text-xs h-8"
                                         />
                                     </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="flex flex-col gap-1.5">
+                                        <Label className="text-xs font-medium">Qualification</Label>
+                                        <Input
+                                            type="text"
+                                            placeholder="e.g. MBBS, MD"
+                                            value={editDoctor.qualification || ""}
+                                            onChange={(e) => setEditDoctor({ ...editDoctor, qualification: e.target.value })}
+                                            className="text-xs h-8"
+                                        />
+                                    </div>
+                                    <div className="flex flex-col gap-1.5">
+                                        <Label className="text-xs font-medium">Medical Reg. No</Label>
+                                        <Input
+                                            type="text"
+                                            placeholder="e.g. MCI-45920"
+                                            value={editDoctor.registration_number || ""}
+                                            onChange={(e) => setEditDoctor({ ...editDoctor, registration_number: e.target.value })}
+                                            className="text-xs h-8"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-col gap-1.5">
+                                    <Label className="text-xs font-medium">Update Signature / Stamp Image</Label>
+                                    <Input
+                                        type="file"
+                                        accept=".png,.jpg,.jpeg,.webp"
+                                        onChange={(e) => setEditSignatureFile(e.target.files?.[0] || null)}
+                                        className="text-xs h-8"
+                                    />
                                 </div>
 
                                 <div className="flex flex-col gap-1.5">

@@ -12,7 +12,9 @@ class LeadPolicy
      */
     public function view(User $user, Lead $lead): bool
     {
-        return $user->isAdmin() || ($user->doctor && $lead->doctor_id === $user->doctor->id);
+        return $user->isAdmin()
+            || $user->isReceptionist()
+            || ($user->doctor && $lead->doctor_id === $user->doctor->id);
     }
 
     /**

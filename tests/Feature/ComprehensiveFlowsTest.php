@@ -130,10 +130,9 @@ test('doctor can fetch active custom lead fields, create lead, add note, and rea
     $this->actingAs($doc1User)->patchJson(route('leads.update-status', ['id' => $newLeadId]), [
         'status' => 'Confirmed patients',
         'value' => 2000,
-        'payment_status' => 'Partially Paid',
-        'paid_amount' => 1200,
+        'payment_status' => 'Paid',
     ])->assertOk()
-        ->assertJsonPath('lead.paid_amount', 1200);
+        ->assertJsonPath('lead.paid_amount', 2000);
 });
 
 test('deactivating and reactivating a doctor syncs underlying user login status', function () {

@@ -111,7 +111,11 @@ export function AddLeadDialog({
     const [name, setName] = React.useState("");
     const [phone, setPhone] = React.useState("");
     const [age, setAge] = React.useState("");
+    const [dob, setDob] = React.useState("");
+    const [gender, setGender] = React.useState("Male");
     const [bloodGroup, setBloodGroup] = React.useState("");
+    const [address, setAddress] = React.useState("");
+    const [abhaId, setAbhaId] = React.useState("");
     const [email, setEmail] = React.useState("");
     const [service, setService] = React.useState(CLINICAL_SERVICES[0].title);
     const [doctor, setDoctor] = React.useState(initialDoctor);
@@ -177,7 +181,11 @@ export function AddLeadDialog({
         setName("");
         setPhone("");
         setAge("");
+        setDob("");
+        setGender("Male");
         setBloodGroup("");
+        setAddress("");
+        setAbhaId("");
         setEmail("");
         setService(CLINICAL_SERVICES[0].title);
         setDoctor(CLINICAL_SERVICES[0].doctor);
@@ -204,13 +212,8 @@ export function AddLeadDialog({
             return;
         }
 
-        if (!age.trim()) {
-            setError("Please enter the patient's age.");
-            return;
-        }
-
-        if (!bloodGroup.trim()) {
-            setError("Please enter the patient's blood group.");
+        if (!age.trim() && !dob) {
+            setError("Please enter the patient's age or date of birth.");
             return;
         }
 
@@ -233,8 +236,13 @@ export function AddLeadDialog({
             const payload = {
                 name: name.trim(),
                 phone: phone.trim(),
-                age: age.trim(),
-                blood_group: bloodGroup.trim(),
+                age: age.trim() || null,
+                dob: dob || null,
+                gender,
+                blood_group: bloodGroup.trim() || null,
+                address: address.trim() || null,
+                abha_id: abhaId.trim() || null,
+                treatment_consent: true,
                 email: email.trim() || null,
                 service,
                 doctor,
@@ -293,10 +301,10 @@ export function AddLeadDialog({
                         </div>
                         <div>
                             <DialogTitle className="text-base sm:text-lg font-semibold tracking-tight">
-                                Add New Patient Lead
+                                Register New Patient
                             </DialogTitle>
                             <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                                Log an intake inquiry with clinical details and staff custom attributes.
+                                Generates a permanent UHID with demographics and intake fields.
                             </DialogDescription>
                         </div>
                     </div>
@@ -377,14 +385,13 @@ export function AddLeadDialog({
 
                             <div className="flex flex-col gap-1.5">
                                 <Label htmlFor="lead-blood-group" className="text-xs font-medium">
-                                    Blood Group <span className="text-destructive">*</span>
+                                    Blood Group <span className="text-muted-foreground text-[11px]">(Optional)</span>
                                 </Label>
                                 <div className="relative">
                                     <DropletIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
                                     <Input
                                         id="lead-blood-group"
                                         type="text"
-                                        required
                                         placeholder="e.g. O+, A+, B+, AB+"
                                         value={bloodGroup}
                                         onChange={(e) => setBloodGroup(e.target.value)}
@@ -392,6 +399,33 @@ export function AddLeadDialog({
                                     />
                                 </div>
                             </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="flex flex-col gap-1.5">
+                                <Label className="text-xs font-medium">Gender</Label>
+                                <Select value={gender} onValueChange={(v) => setGender(v || "Male")}>
+                                    <SelectTrigger className="h-8 text-xs bg-background"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="Male">Male</SelectItem>
+                                        <SelectItem value="Female">Female</SelectItem>
+                                        <SelectItem value="Other">Other</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="flex flex-col gap-1.5">
+                                <Label htmlFor="lead-dob" className="text-xs font-medium">Date of Birth</Label>
+                                <Input id="lead-dob" type="date" value={dob} onChange={(e) => setDob(e.target.value)} className="h-8 text-xs bg-background" />
+                            </div>
+                            <div className="flex flex-col gap-1.5">
+                                <Label htmlFor="lead-abha" className="text-xs font-medium">ABHA ID (Optional)</Label>
+                                <Input id="lead-abha" placeholder="14-digit ABHA" value={abhaId} onChange={(e) => setAbhaId(e.target.value)} className="h-8 text-xs bg-background" />
+                            </div>
+                        </div>
+
+                        <div className="flex flex-col gap-1.5">
+                            <Label htmlFor="lead-address" className="text-xs font-medium">Address / Area</Label>
+                            <Input id="lead-address" placeholder="Residential area / street..." value={address} onChange={(e) => setAddress(e.target.value)} className="h-8 text-xs bg-background" />
                         </div>
 
                         <div className="flex flex-col gap-1.5">

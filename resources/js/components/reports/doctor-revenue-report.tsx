@@ -57,12 +57,7 @@ export function DoctorRevenueReportView({
     onPaymentTabChange,
     onDoctorSelect,
 }: DoctorRevenueReportViewProps) {
-    const tabOrder: PaymentTabKey[] = [
-        "paid",
-        "partially_paid",
-        "pending",
-        "lost",
-    ];
+    const tabOrder: PaymentTabKey[] = ["paid", "pending", "lost"];
     const currentTab =
         report.paymentTabs[activePaymentTab] ?? report.paymentTabs.paid;
 
@@ -71,8 +66,7 @@ export function DoctorRevenueReportView({
             report.doctorSummary.map((doc) => ({
                 name: doc.name.replace(/^Dr\.?\s+/i, "Dr. "),
                 paid: doc.paidValue,
-                partialCollected: doc.partially_paidValue,
-                pendingAndDue: doc.pendingValue + doc.balanceDue,
+                pendingAndDue: doc.pendingValue,
             })),
         [report.doctorSummary],
     );
@@ -210,18 +204,6 @@ export function DoctorRevenueReportView({
                 render: (row) => formatInr(row.paidValue),
             },
             {
-                key: "partial",
-                header: "Partial Collected",
-                align: "right",
-                render: (row) => formatInr(row.partially_paidValue),
-            },
-            {
-                key: "due",
-                header: "Balance Due",
-                align: "right",
-                render: (row) => formatInr(row.balanceDue),
-            },
-            {
                 key: "pending",
                 header: "Pending Receivables",
                 align: "right",
@@ -249,7 +231,7 @@ export function DoctorRevenueReportView({
 
     return (
         <div className="flex flex-col gap-6">
-            {/* Payment Status Sub-Tabs: Paid, Partially Paid, Pending, Lost */}
+            {/* Payment Status Sub-Tabs: Paid, Pending, Lost */}
             <Card className="border shadow-xs bg-card">
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pb-3 border-b">
                     <div className="flex items-center gap-3">
@@ -275,10 +257,7 @@ export function DoctorRevenueReportView({
                         <TabsList className="h-9 flex-wrap">
                             {tabOrder.map((key) => {
                                 const tabItem = report.paymentTabs[key];
-                                const figure =
-                                    key === "partially_paid"
-                                        ? tabItem.collectedAmount
-                                        : tabItem.totalValue;
+                                const figure = tabItem.totalValue;
                                 return (
                                     <TabsTrigger
                                         key={key}
@@ -297,18 +276,6 @@ export function DoctorRevenueReportView({
                 </CardHeader>
 
                 <CardContent className="pt-5 flex flex-col gap-5">
-                    {activePaymentTab === "partially_paid" && (
-                        <div className="rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20 px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-foreground/90">
-                                Partially Paid totals separate{" "}
-                                <strong>Collected ({formatInr(currentTab.collectedAmount)})</strong>{" "}
-                                from{" "}
-                                <strong>Remaining Balance Due ({formatInr(currentTab.balanceDue)})</strong>{" "}
-                                out of {formatInr(currentTab.totalValue)} billed.
-                            </span>
-                        </div>
-                    )}
-
                     {/* Doctor Breakdown Cards for Selected Payment Tab */}
                     {currentTab.doctors.length > 0 ? (
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -316,18 +283,13 @@ export function DoctorRevenueReportView({
                                 const isSelected =
                                     selectedDoctorId !== null &&
                                     selectedDoctorId === doc.id;
-                                const primaryAmount =
-                                    activePaymentTab === "partially_paid"
-                                        ? doc.collectedAmount
-                                        : doc.totalValue;
+                                const primaryAmount = doc.totalValue;
                                 const barColor =
                                     activePaymentTab === "paid"
                                         ? "bg-emerald-600 dark:bg-emerald-500"
-                                        : activePaymentTab === "partially_paid"
-                                          ? "bg-amber-500"
-                                          : activePaymentTab === "pending"
-                                            ? "bg-sky-600"
-                                            : "bg-zinc-500";
+                                        : activePaymentTab === "pending"
+                                          ? "bg-sky-600"
+                                          : "bg-zinc-500";
 
                                 return (
                                     <button
@@ -376,15 +338,6 @@ export function DoctorRevenueReportView({
                                                 <div className="text-xl font-semibold tracking-tight text-foreground tabular-nums">
                                                     {formatInr(primaryAmount)}
                                                 </div>
-                                                {activePaymentTab ===
-                                                    "partially_paid" && (
-                                                    <div className="text-[11px] text-amber-700 dark:text-amber-400 tabular-nums mt-0.5">
-                                                        Balance due:{" "}
-                                                        {formatInr(
-                                                            doc.balanceDue,
-                                                        )}
-                                                    </div>
-                                                )}
                                                 <div className="flex items-center justify-between text-[11px] text-muted-foreground mt-1.5">
                                                     <span>
                                                         Share of{" "}
@@ -474,12 +427,8 @@ export function DoctorRevenueReportView({
                                         label: "Paid Settled",
                                         color: "#059669",
                                     },
-                                    partialCollected: {
-                                        label: "Partial Collected",
-                                        color: "#d97706",
-                                    },
                                     pendingAndDue: {
-                                        label: "Pending & Due",
+                                        label: "Pending",
                                         color: "#64748b",
                                     },
                                 }}
@@ -512,12 +461,6 @@ export function DoctorRevenueReportView({
                                         radius={[0, 0, 0, 0]}
                                     />
                                     <Bar
-                                        dataKey="partialCollected"
-                                        stackId="rev"
-                                        fill="#d97706"
-                                        radius={[0, 0, 0, 0]}
-                                    />
-                                    <Bar
                                         dataKey="pendingAndDue"
                                         stackId="rev"
                                         fill="#64748b"
@@ -539,7 +482,7 @@ export function DoctorRevenueReportView({
                             All-Status Doctor Comparison
                         </CardTitle>
                         <CardDescription className="text-xs">
-                            Totals across Paid, Partially Paid, Pending, and Lost cases.
+                            Totals across Paid, Pending, and Lost cases.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>

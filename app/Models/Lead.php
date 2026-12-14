@@ -43,11 +43,47 @@ class Lead extends Model
         return [
             'value' => 'float',
             'paid_amount' => 'float',
+            'dob' => 'date',
+            'treatment_consent_at' => 'datetime',
             'last_contact_date' => 'date',
             'custom_fields' => 'array',
             'created_at' => 'datetime',
             'updated_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Auto-generate normalized phone on save and permanent UHID after insert.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Lead $lead): void {
+            $lead->phone_normalized = self::normalizePhone($lead->phone);
+
+            if (! $lead->age && $lead->dob) {
+                $lead->age = (string) Carbon::parse($lead->dob)->age;
+            }
+        });
+
+        static::created(function (Lead $lead): void {
+            if (empty($lead->uhid)) {
+                $year = ! empty($lead->created_at)
+                    ? Carbon::parse($lead->created_at)->format('Y')
+                    : now()->format('Y');
+                $lead->uhid = sprintf('UHID-%s-%05d', $year, $lead->id);
+                $lead->saveQuietly();
+            }
+        });
+    }
+
+    /**
+     * Strip non-digit characters for consistent phone-first lookup.
+     */
+    public static function normalizePhone(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+
+        return $digits !== '' ? $digits : null;
     }
 
     /**
@@ -88,6 +124,16 @@ class Lead extends Model
     public function dispenseTransactions(): HasMany
     {
         return $this->hasMany(DispenseTransaction::class)->orderByDesc('id');
+    }
+
+    /**
+     * Get all OPD visits recorded for this patient.
+     *
+     * @return HasMany<OpdVisit, $this>
+     */
+    public function opdVisits(): HasMany
+    {
+        return $this->hasMany(OpdVisit::class, 'lead_id')->orderByDesc('id');
     }
 
     /**

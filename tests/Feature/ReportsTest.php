@@ -44,7 +44,7 @@ test('guests and doctors are blocked from reports views and exports', function (
     $this->actingAs($doctorUser)->get(route('reports.export.pdf'))->assertForbidden();
 });
 
-test('doctor revenue report separates paid, partially paid with paid_amount, pending, lost, and unassigned cases', function () {
+test('doctor revenue report separates paid, pending, lost, and unassigned cases without partially paid', function () {
     $admin = User::factory()->admin()->create();
     [, $cardioDoc] = makeDoctorPair('Dr. Cardio', 'Cardiology', true);
     [, $formerDoc] = makeDoctorPair('Dr. Former', 'Orthopedics', false);
@@ -58,17 +58,6 @@ test('doctor revenue report separates paid, partially paid with paid_amount, pen
         'value' => 4000,
         'paid_amount' => 4000,
         'created_at' => '2026-11-15 10:00:00',
-    ]);
-
-    Lead::factory()->create([
-        'name' => 'Partial Patient',
-        'doctor' => $cardioDoc->name,
-        'doctor_id' => $cardioDoc->id,
-        'status' => 'Confirmed patients',
-        'payment_status' => 'Partially Paid',
-        'value' => 5000,
-        'paid_amount' => 2000,
-        'created_at' => '2026-11-16 10:00:00',
     ]);
 
     Lead::factory()->create([
@@ -110,12 +99,9 @@ test('doctor revenue report separates paid, partially paid with paid_amount, pen
     $report = $response->viewData('page')['props']['report'];
     $tabs = $report['paymentTabs'];
 
-    expect($tabs['paid']['count'])->toBe(2)
+    expect($tabs)->not->toHaveKey('partially_paid')
+        ->and($tabs['paid']['count'])->toBe(2)
         ->and($tabs['paid']['totalValue'])->toBe(5000.0)
-        ->and($tabs['partially_paid']['count'])->toBe(1)
-        ->and($tabs['partially_paid']['totalValue'])->toBe(5000.0)
-        ->and($tabs['partially_paid']['collectedAmount'])->toBe(2000.0)
-        ->and($tabs['partially_paid']['balanceDue'])->toBe(3000.0)
         ->and($tabs['pending']['count'])->toBe(1)
         ->and($tabs['pending']['totalValue'])->toBe(2500.0)
         ->and($tabs['lost']['count'])->toBe(1)
@@ -136,7 +122,7 @@ test('doctor revenue report separates paid, partially paid with paid_amount, pen
         ->and($deptReport['paymentTabs']['pending']['count'])->toBe(0);
 });
 
-test('lead status update validates and persists paid_amount correctly', function () {
+test('lead status update rejects partially paid and persists paid or pending full-bill state', function () {
     $admin = User::factory()->admin()->create();
     [, $doc] = makeDoctorPair('Dr. Billing', 'Dental');
     $lead = Lead::factory()->create([
@@ -147,23 +133,22 @@ test('lead status update validates and persists paid_amount correctly', function
         'payment_status' => 'Pending',
     ]);
 
-    // Overpayment rejected
-    $this->actingAs($admin)->patchJson(route('leads.update-status', $lead->id), [
-        'status' => 'Confirmed patients',
-        'value' => 3000,
-        'payment_status' => 'Partially Paid',
-        'paid_amount' => 3500,
-    ])->assertUnprocessable();
-
-    // Valid partial payment saved
+    // Partially Paid rejected everywhere
     $this->actingAs($admin)->patchJson(route('leads.update-status', $lead->id), [
         'status' => 'Confirmed patients',
         'value' => 3000,
         'payment_status' => 'Partially Paid',
         'paid_amount' => 1200,
+    ])->assertUnprocessable();
+
+    // Pending sets paid_amount to 0
+    $this->actingAs($admin)->patchJson(route('leads.update-status', $lead->id), [
+        'status' => 'Confirmed patients',
+        'value' => 3000,
+        'payment_status' => 'Pending',
     ])->assertOk();
 
-    expect((float) $lead->fresh()->paid_amount)->toBe(1200.0);
+    expect((float) $lead->fresh()->paid_amount)->toBe(0.0);
 
     // Marking Paid automatically settles full value
     $this->actingAs($admin)->patchJson(route('leads.update-status', $lead->id), [
@@ -320,7 +305,7 @@ test('admin can download valid multi-sheet xlsx and pdf files across report tabs
 
     expect($workbookXml)->toContain('Doctor Summary')
         ->toContain('Paid')
-        ->toContain('Partially Paid')
+        ->not->toContain('Partially Paid')
         ->toContain('Pending')
         ->toContain('Lost');
 

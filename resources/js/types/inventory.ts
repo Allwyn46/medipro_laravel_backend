@@ -104,7 +104,7 @@ export interface DispenseTransaction {
     total_amount: number;
     paid_amount: number;
     balance_due: number;
-    payment_status: "Paid" | "Partially Paid" | "Pending" | "Not Applicable" | string;
+    payment_status: "Paid" | "Pending" | "Not Applicable" | string;
     status: "completed" | "voided" | string;
     voided_by_name: string | null;
     voided_at: string | null;

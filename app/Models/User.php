@@ -35,6 +35,8 @@ class User extends Authenticatable
 
     public const ROLE_DOCTOR = 'doctor';
 
+    public const ROLE_RECEPTIONIST = 'receptionist';
+
     public const ROLE_INVENTORY_MANAGER = 'inventory_manager';
 
     public const ROLE_INVENTORY_STAFF = 'inventory_staff';
@@ -80,6 +82,26 @@ class User extends Authenticatable
     }
 
     /**
+     * Check if the authenticated user is a front-desk receptionist.
+     */
+    public function isReceptionist(): bool
+    {
+        return $this->role === self::ROLE_RECEPTIONIST;
+    }
+
+    /**
+     * Resolve the doctor ID used for fail-closed scoping (-1 if unlinked doctor).
+     */
+    public function scopedDoctorId(): ?int
+    {
+        if (! $this->isDoctor()) {
+            return null;
+        }
+
+        return $this->doctor?->id ?? -1;
+    }
+
+    /**
      * Check if the authenticated user is an inventory manager supervisor.
      */
     public function isInventoryManager(): bool
@@ -112,11 +134,11 @@ class User extends Authenticatable
     }
 
     /**
-     * Check if the user has clinical CRM access (dashboard, leads, appointments).
+     * Check if the user has clinical CRM access (dashboard, patients, appointments).
      */
     public function isClinicalUser(): bool
     {
-        return $this->isAdmin() || $this->isDoctor();
+        return $this->isAdmin() || $this->isDoctor() || $this->isReceptionist();
     }
 
     /**
@@ -130,6 +152,10 @@ class User extends Authenticatable
 
         if ($this->isInventoryManager()) {
             return 'inventory.index';
+        }
+
+        if ($this->isReceptionist()) {
+            return 'opd.index';
         }
 
         return 'dashboard';

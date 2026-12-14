@@ -60,7 +60,7 @@ class XlsxExportService
 
         if ($tab === 'revenue') {
             $summaryRows = array_merge($metaRows, [
-                ['Doctor', 'Department / Specialty', 'Paid Settled (INR)', 'Partial Collected (INR)', 'Partial Balance Due (INR)', 'Pending Receivables (INR)', 'Lost Value (INR)', 'Total Collected (INR)', 'Total Cases', 'Active Appointments'],
+                ['Doctor', 'Department / Specialty', 'Paid Settled (INR)', 'Pending Receivables (INR)', 'Lost Value (INR)', 'Total Collected (INR)', 'Total Cases', 'Active Appointments'],
             ]);
 
             foreach ($report['doctorSummary'] ?? [] as $doc) {
@@ -68,8 +68,6 @@ class XlsxExportService
                     $doc['name'].(! ($doc['is_active'] ?? true) ? ' (Inactive)' : ''),
                     $doc['specialty'],
                     (float) $doc['paidValue'],
-                    (float) $doc['partially_paidValue'],
-                    (float) $doc['balanceDue'],
                     (float) $doc['pendingValue'],
                     (float) $doc['lostValue'],
                     (float) $doc['totalCollected'],
@@ -83,7 +81,7 @@ class XlsxExportService
             ];
 
             $paymentTabs = $report['paymentTabs'] ?? [];
-            foreach (['paid' => 'Paid', 'partially_paid' => 'Partially Paid', 'pending' => 'Pending', 'lost' => 'Lost'] as $key => $sheetTitle) {
+            foreach (['paid' => 'Paid', 'pending' => 'Pending', 'lost' => 'Lost'] as $key => $sheetTitle) {
                 $tabData = $paymentTabs[$key] ?? ['records' => []];
                 $rows = [
                     ['Lead ID', 'Patient Name', 'Phone', 'Email', 'Department', 'Doctor', 'Service', 'Stage', 'Payment Status', 'Total Value (INR)', 'Paid Amount (INR)', 'Balance Due (INR)', 'Source', 'Created Date'],

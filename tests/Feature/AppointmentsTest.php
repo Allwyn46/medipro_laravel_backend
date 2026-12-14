@@ -77,7 +77,7 @@ test('booking an appointment with custom total value saves value and pending pay
 });
 
 test('authenticated staff can search and fetch existing patients list', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->admin()->create();
 
     $response = $this->actingAs($user)->getJson(route('patients.index'));
 

@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,7 +30,7 @@ class DoctorController extends Controller
     {
         return response()->json([
             'success' => true,
-            'doctors' => Doctor::active()->get(['id', 'name', 'specialty', 'consultation_fee', 'room']),
+            'doctors' => Doctor::active()->get(['id', 'name', 'specialty', 'qualification', 'registration_number', 'consultation_fee', 'room']),
         ]);
     }
 
@@ -43,6 +44,9 @@ class DoctorController extends Controller
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email', 'unique:doctors,email'],
             'password' => ['required', 'string', 'min:6'],
             'specialty' => ['required', 'string', 'max:255'],
+            'qualification' => ['nullable', 'string', 'max:255'],
+            'registration_number' => ['nullable', 'string', 'max:100'],
+            'signature' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
             'phone' => ['nullable', 'string', 'max:50'],
             'consultation_fee' => ['nullable', 'numeric', 'min:0'],
             'room' => ['nullable', 'string', 'max:50'],
@@ -60,11 +64,20 @@ class DoctorController extends Controller
             'name' => trim($validated['name']),
             'email' => trim(strtolower($validated['email'])),
             'specialty' => trim($validated['specialty']),
+            'qualification' => isset($validated['qualification']) ? trim($validated['qualification']) : null,
+            'registration_number' => isset($validated['registration_number']) ? trim($validated['registration_number']) : null,
             'phone' => $validated['phone'] ?? null,
             'consultation_fee' => isset($validated['consultation_fee']) ? (float) $validated['consultation_fee'] : 1500.00,
             'room' => $validated['room'] ?? null,
             'is_active' => true,
         ]);
+
+        if ($request->hasFile('signature')) {
+            $file = $request->file('signature');
+            $ext = $file->getClientOriginalExtension() ?: 'png';
+            $path = $file->storeAs("doctors/{$doctor->id}", "signature.{$ext}", 'local');
+            $doctor->update(['signature_path' => $path]);
+        }
 
         return response()->json([
             'success' => true,
@@ -82,6 +95,9 @@ class DoctorController extends Controller
 
         $validated = $request->validate([
             'specialty' => ['nullable', 'string', 'max:255'],
+            'qualification' => ['nullable', 'string', 'max:255'],
+            'registration_number' => ['nullable', 'string', 'max:100'],
+            'signature' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
             'phone' => ['nullable', 'string', 'max:50'],
             'consultation_fee' => ['nullable', 'numeric', 'min:0'],
             'room' => ['nullable', 'string', 'max:50'],
@@ -92,6 +108,12 @@ class DoctorController extends Controller
         $updateData = [];
         if (isset($validated['specialty'])) {
             $updateData['specialty'] = $validated['specialty'];
+        }
+        if (array_key_exists('qualification', $validated)) {
+            $updateData['qualification'] = $validated['qualification'] ? trim($validated['qualification']) : null;
+        }
+        if (array_key_exists('registration_number', $validated)) {
+            $updateData['registration_number'] = $validated['registration_number'] ? trim($validated['registration_number']) : null;
         }
         if (isset($validated['phone'])) {
             $updateData['phone'] = $validated['phone'];
@@ -104,6 +126,14 @@ class DoctorController extends Controller
         }
         if (isset($validated['is_active'])) {
             $updateData['is_active'] = (bool) $validated['is_active'];
+        }
+        if ($request->hasFile('signature')) {
+            if ($doctor->signature_path && Storage::disk('local')->exists($doctor->signature_path)) {
+                Storage::disk('local')->delete($doctor->signature_path);
+            }
+            $file = $request->file('signature');
+            $ext = $file->getClientOriginalExtension() ?: 'png';
+            $updateData['signature_path'] = $file->storeAs("doctors/{$doctor->id}", "signature.{$ext}", 'local');
         }
 
         $doctor->update($updateData);

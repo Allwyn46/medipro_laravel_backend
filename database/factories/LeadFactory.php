@@ -25,12 +25,8 @@ class LeadFactory extends Factory
     public function definition(): array
     {
         $value = (float) fake()->randomElement([450, 1200, 1850, 2900, 3200, 4500, 6400]);
-        $paymentStatus = fake()->randomElement(['Pending', 'Partially Paid', 'Paid']);
-        $paidAmount = match ($paymentStatus) {
-            'Paid' => $value,
-            'Partially Paid' => round($value * 0.5, 2),
-            default => 0.0,
-        };
+        $paymentStatus = fake()->randomElement(['Pending', 'Paid']);
+        $paidAmount = $paymentStatus === 'Paid' ? $value : 0.0;
 
         return [
             'name' => fake()->name(),

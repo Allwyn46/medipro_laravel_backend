@@ -288,3 +288,65 @@ test('newly registered doctor reflects in client portal', function () {
     expect($doctorNames)->toContain('Allwyn')
         ->and($doctorNames)->toContain('Dr. Eddie Lake');
 });
+
+test('unlinked doctor user and assigned doctors never see unassigned leads or appointments', function () {
+    Lead::factory()->create([
+        'name' => 'Unassigned Walkin Lead',
+        'doctor' => 'Unassigned',
+        'doctor_id' => null,
+    ]);
+
+    $unlinkedDoctor = User::factory()->create([
+        'name' => 'Dr. Unlinked',
+        'email' => 'unlinked@medipro.com',
+        'role' => User::ROLE_DOCTOR,
+    ]);
+
+    $dashRes = $this->actingAs($unlinkedDoctor)->get(route('dashboard'))->assertOk();
+    $dashProps = $dashRes->viewData('page')['props'];
+    expect($dashProps['metrics'][1]['value'])->toBe('0')
+        ->and($dashProps['metrics'][2]['value'])->toBe('0')
+        ->and($dashProps['appointments'])->toHaveCount(0);
+
+    $leadsRes = $this->actingAs($unlinkedDoctor)->get(route('leads.index'))->assertOk();
+    expect($leadsRes->viewData('page')['props']['leads'])->toHaveCount(0);
+
+    $aptRes = $this->actingAs($unlinkedDoctor)->get(route('appointments.index'))->assertOk();
+    expect($aptRes->viewData('page')['props']['appointments'])->toHaveCount(0);
+
+    $patientsRes = $this->actingAs($unlinkedDoctor)->getJson(route('patients.index'))->assertOk();
+    expect($patientsRes->json('patients'))->toHaveCount(0);
+
+    $eddieUser = User::where('email', 'eddie.lake@medipro.com')->first();
+    $eddieLeads = $this->actingAs($eddieUser)->get(route('leads.index'))->assertOk()
+        ->viewData('page')['props']['leads'];
+
+    foreach ($eddieLeads as $row) {
+        expect($row['doctor_id'])->toBe($eddieUser->doctor->id);
+    }
+});
+
+test('receptionist can manage appointments and front-desk patients but cannot access clinical notes, reports, settings, inventory, or dispensary', function () {
+    $admin = User::where('role', 'admin')->first();
+    $createRes = $this->actingAs($admin)->postJson(route('settings.staff.store'), [
+        'name' => 'Front Desk Priya',
+        'email' => 'reception@medipro.com',
+        'password' => 'Secret@123',
+        'role' => User::ROLE_RECEPTIONIST,
+    ])->assertCreated();
+
+    $receptionist = User::findOrFail($createRes->json('staffUser.id'));
+    $lead = Lead::first();
+
+    $this->actingAs($receptionist)->get(route('appointments.index'))->assertOk();
+    $this->actingAs($receptionist)->get(route('leads.index'))->assertOk();
+    $this->actingAs($receptionist)->get(route('leads.show', $lead->id))->assertOk();
+
+    // Blocked from doctor-only clinical & admin/inventory/dispensary modules
+    $this->actingAs($receptionist)->get(route('pipeline'))->assertForbidden();
+    $this->actingAs($receptionist)->postJson(route('leads.add-note', $lead->id), ['note' => 'Dx'])->assertForbidden();
+    $this->actingAs($receptionist)->get(route('reports.index'))->assertForbidden();
+    $this->actingAs($receptionist)->get(route('settings.staff'))->assertForbidden();
+    $this->actingAs($receptionist)->get(route('inventory.index'))->assertForbidden();
+    $this->actingAs($receptionist)->get(route('dispensary.index'))->assertForbidden();
+});

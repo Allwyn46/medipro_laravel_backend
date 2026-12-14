@@ -51,6 +51,11 @@ const data = {
             icon: <LayoutDashboardIcon />,
         },
         {
+            title: "OPD Desk",
+            url: "/opd",
+            icon: <StethoscopeIcon />,
+        },
+        {
             title: "Pipeline",
             url: "/pipeline",
             icon: <ListIcon />,
@@ -170,6 +175,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
 
     const role = auth?.user?.role || auth?.role || "doctor";
     const isAdmin = role === "admin";
+    const isReceptionist = role === "receptionist";
     const isInventoryManager = role === "inventory_manager";
     const isDispensaryStaff = role === "inventory_staff";
     const isInventoryRole = isInventoryManager || isDispensaryStaff;
@@ -177,13 +183,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         ? "Inventory Manager"
         : isDispensaryStaff
           ? "Prescription Dispensary"
-          : "Clinic Administrator";
+          : isReceptionist
+            ? "Front Desk & OPD Reception"
+            : "Clinic Administrator";
 
     const displayName =
         auth?.doctor?.name || auth?.user?.name || "Clinic Staff";
     const displayEmail =
         auth?.doctor?.specialty ||
-        (isAdmin || isInventoryRole
+        (isAdmin || isInventoryRole || isReceptionist
             ? roleSubtitle
             : auth?.user?.email || "staff@medipro.com");
 
@@ -237,6 +245,17 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             ];
         }
 
+        if (isReceptionist) {
+            return [
+                {
+                    label: "Clinic & Patients",
+                    items: data.navMain.filter(
+                        (item) => item.title !== "Pipeline",
+                    ),
+                },
+            ];
+        }
+
         if (!isAdmin) {
             return [clinicalGroup];
         }
@@ -249,13 +268,15 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             },
             analyticsGroup,
         ];
-    }, [isAdmin, isInventoryManager, isDispensaryStaff]);
+    }, [isAdmin, isReceptionist, isInventoryManager, isDispensaryStaff]);
 
     const homeUrl = isDispensaryStaff
         ? dispensaryIndex.url()
         : isInventoryManager
           ? inventoryIndex.url()
-          : "/dashboard";
+          : isReceptionist
+            ? "/opd"
+            : "/dashboard";
 
     return (
         <Sidebar collapsible="offcanvas" {...props}>

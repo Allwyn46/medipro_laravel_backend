@@ -3,6 +3,9 @@ export interface DoctorProfile {
     user_id?: number;
     name: string;
     specialty: string;
+    qualification?: string | null;
+    registration_number?: string | null;
+    signature_path?: string | null;
     phone?: string;
     email: string;
     consultation_fee: number;
@@ -12,11 +15,18 @@ export interface DoctorProfile {
     updated_at?: string;
 }
 
+export type UserRole =
+    | 'admin'
+    | 'doctor'
+    | 'receptionist'
+    | 'inventory_manager'
+    | 'inventory_staff';
+
 export type User = {
     id: number;
     name: string;
     email: string;
-    role: 'admin' | 'doctor';
+    role: UserRole;
     avatar?: string;
     email_verified_at?: string | null;
     created_at?: string;
@@ -28,7 +38,7 @@ export type User = {
 export type Auth = {
     user: User | null;
     doctor?: DoctorProfile | null;
-    role?: 'admin' | 'doctor';
+    role?: UserRole;
 };
 
 export type LoginFormData = {

@@ -179,8 +179,6 @@
                     <th>Specialist</th>
                     <th>Department</th>
                     <th class="num">Paid Settled</th>
-                    <th class="num">Partial Collected</th>
-                    <th class="num">Balance Due</th>
                     <th class="num">Pending</th>
                     <th class="num">Lost</th>
                     <th class="num">Total Collected</th>
@@ -193,15 +191,13 @@
                         <td>{{ $doc['name'] }}@if(!($doc['is_active'] ?? true)) (Inactive)@endif</td>
                         <td>{{ $doc['specialty'] }}</td>
                         <td class="num">₹{{ number_format($doc['paidValue'], 2) }}</td>
-                        <td class="num">₹{{ number_format($doc['partially_paidValue'], 2) }}</td>
-                        <td class="num">₹{{ number_format($doc['balanceDue'], 2) }}</td>
                         <td class="num">₹{{ number_format($doc['pendingValue'], 2) }}</td>
                         <td class="num">₹{{ number_format($doc['lostValue'], 2) }}</td>
                         <td class="num"><strong>₹{{ number_format($doc['totalCollected'], 2) }}</strong></td>
                         <td class="num">{{ $doc['totalCases'] }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="9">No matching doctor records.</td></tr>
+                    <tr><td colspan="7">No matching doctor records.</td></tr>
                 @endforelse
             </tbody>
         </table>
